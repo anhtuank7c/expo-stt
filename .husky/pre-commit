@@ -1,0 +1,8 @@
+# Runs on every `git commit`. A failing step blocks the commit.
+
+# ESLint and Prettier on the staged files only (config: "lint-staged" in package.json).
+npx --no-install lint-staged
+
+# A change can break files that were not staged, so these check everything.
+npm run typecheck --silent
+npm test --silent

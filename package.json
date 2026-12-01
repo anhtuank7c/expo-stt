@@ -1,46 +1,114 @@
 {
   "name": "expo-stt",
-  "version": "0.0.3",
-  "description": "Unofficial Speech To Text module for Expo which supported iOS and Android",
+  "version": "1.0.0-rc.0",
+  "description": "Speech-to-text module for Expo with the same behaviour on iOS, Android and web",
   "main": "build/index.js",
   "types": "build/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "build",
+    "src",
+    "!src/**/__tests__",
+    "plugin/build",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "android/build.gradle",
+    "android/src/main",
+    "ios",
+    "!ios/Tests",
+    "CHANGELOG.md"
+  ],
   "scripts": {
-    "build": "expo-module build",
-    "clean": "expo-module clean",
-    "lint": "expo-module lint",
-    "test": "expo-module test",
-    "prepare": "expo-module prepare",
-    "prepublishOnly": "expo-module prepublishOnly",
-    "expo-module": "expo-module",
-    "open:ios": "open -a \"Xcode\" example/ios",
-    "open:android": "open -a \"Android Studio\" example/android"
+    "clean": "node -e \"for (const d of ['build','plugin/build']) require('fs').rmSync(d,{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json && tsc -p plugin/tsconfig.build.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p plugin && tsc --noEmit -p example",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "jest",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "prepare": "husky && npm run build"
   },
   "keywords": [
     "react-native",
     "expo",
     "expo-stt",
-    "ExpoStt"
+    "speech-to-text",
+    "speech-recognition"
   ],
-  "repository": "https://github.com/anhtuank7c/expo-stt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anhtuank7c/expo-stt.git"
+  },
   "bugs": {
     "url": "https://github.com/anhtuank7c/expo-stt/issues"
   },
   "author": "Tuan Nguyen Anh <anhtuank7c@hotmail.com> (https://github.com/anhtuank7c)",
   "license": "MIT",
-  "homepage": "https://github.com/anhtuank7c/expo-stt#readme",
-  "jest": {
-    "preset": "expo-module-scripts"
-  },
-  "dependencies": {},
+  "homepage": "https://anhtuank7c.github.io/expo-stt/",
   "devDependencies": {
-    "@types/react": "^18.0.25",
-    "@types/react-native": "^0.70.6",
-    "expo-module-scripts": "^3.0.4",
-    "expo-modules-core": "^1.1.0"
+    "@babel/core": "^7.26.0",
+    "@eslint-react/eslint-plugin": "^5.30.7",
+    "@eslint/js": "^10.0.1",
+    "@react-native/jest-preset": "0.88.1",
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "~19.3.0",
+    "babel-preset-expo": "~58.0.22",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.18.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "expo": "~58.1.0",
+    "globals": "^17.14.0",
+    "husky": "^9.1.7",
+    "jest": "^30.0.0",
+    "jest-expo": "~58.0.13",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.0.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "test-renderer": "1.3.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
   },
   "peerDependencies": {
-    "expo": "*",
+    "expo": ">=58.0.0",
     "react": "*",
     "react-native": "*"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/plugin/src"
+    ]
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,cjs,mjs}": [
+      "eslint --fix --max-warnings=0 --no-warn-ignored",
+      "prettier --write --ignore-unknown"
+    ],
+    "*.{json,yaml,yml,css}": "prettier --write --ignore-unknown"
+  },
+  "overrides": {
+    "babel-plugin-istanbul": "^8.0.0",
+    "glob": "^15.0.0",
+    "jsdom": "^27.4.0",
+    "minimatch": "^11.0.10",
+    "test-exclude": "^8.0.0",
+    "@react-native/jest-preset": {
+      "babel-jest": "^30.5.2"
+    }
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24.3.0",
+      "onFail": "warn"
+    }
   }
 }

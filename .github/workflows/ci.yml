@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The example is type-checked too.
+      - run: npm ci
+        working-directory: example
+      - run: npm run check
+      - run: npm pack --dry-run
+      - run: npm ci && npm run playground && npm run build
+        working-directory: website
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm ci && npx expo prebuild -p android --no-install
+        working-directory: example
+      - run: ./gradlew :expo-stt:testDebugUnitTest :app:assembleDebug -PreactNativeArchitectures=x86_64
+        working-directory: example/android
+
+  ios:
+    # Expo SDK 58 needs Xcode 26.4 or newer.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm ci && npx expo prebuild -p ios --no-install && npx pod-install
+        working-directory: example
+      - run: >
+          xcodebuild build -workspace ios/*.xcworkspace -scheme exposttexample
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+        working-directory: example

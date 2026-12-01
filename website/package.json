@@ -1,0 +1,18 @@
+{
+  "name": "expo-stt-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "node scripts/pages.mjs",
+    "playground": "node scripts/playground.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
+    "dev": "npm run gen && astro dev",
+    "build": "npm run gen && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.13",
+    "sharp": "0.35.6"
+  }
+}

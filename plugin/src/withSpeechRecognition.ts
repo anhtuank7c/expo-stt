@@ -1,61 +1,45 @@
-import {
-  ConfigPlugin,
-  createRunOncePlugin,
-  InfoPlist,
-  withInfoPlist,
-} from "@expo/config-plugins";
+import { type ConfigPlugin, createRunOncePlugin, withInfoPlist } from 'expo/config-plugins';
 
-const pkg = require("expo-stt/package.json");
+const pkg = require('../../package.json') as { name: string; version: string };
 
-const MICROPHONE_USAGE = "Allow $(PRODUCT_NAME) to access your microphone";
-const SPEECHRECOGNITION_USAGE =
-  "Allow $(PRODUCT_NAME) to access your speech recognition";
-
-type Props = {
-  speechRecognitionPermission?: string | false;
+export type Props = {
+  /** iOS microphone prompt. `false` removes the key, for apps that manage it themselves. */
   microphonePermission?: string | false;
+  /** iOS speech recognition prompt. `false` removes the key. */
+  speechRecognitionPermission?: string | false;
 };
 
-export function setSpeechRecognitionInfoPlist(
-  infoPlist: InfoPlist,
-  { speechRecognitionPermission, microphonePermission }: Props
-): InfoPlist {
-  if (speechRecognitionPermission === false) {
-    delete infoPlist.NSSpeechRecognitionUsageDescription;
+type InfoPlist = Record<string, any>;
+
+function setUsage(infoPlist: InfoPlist, key: string, value: string | false | undefined, fallback: string) {
+  if (value === false) {
+    delete infoPlist[key];
   } else {
-    infoPlist.NSSpeechRecognitionUsageDescription =
-      speechRecognitionPermission ||
-      infoPlist.NSSpeechRecognitionUsageDescription ||
-      SPEECHRECOGNITION_USAGE;
+    infoPlist[key] = value || infoPlist[key] || fallback;
   }
-  if (microphonePermission === false) {
-    delete infoPlist.NSMicrophoneUsageDescription;
-  } else {
-    infoPlist.NSMicrophoneUsageDescription =
-      microphonePermission ||
-      infoPlist.NSMicrophoneUsageDescription ||
-      MICROPHONE_USAGE;
-  }
+}
+
+export function setSpeechRecognitionInfoPlist(infoPlist: InfoPlist, props: Props): InfoPlist {
+  setUsage(
+    infoPlist,
+    'NSMicrophoneUsageDescription',
+    props.microphonePermission,
+    'Allow $(PRODUCT_NAME) to access your microphone',
+  );
+  setUsage(
+    infoPlist,
+    'NSSpeechRecognitionUsageDescription',
+    props.speechRecognitionPermission,
+    'Allow $(PRODUCT_NAME) to use speech recognition',
+  );
   return infoPlist;
 }
 
-const withSpeechRecognition: ConfigPlugin<Props | void> = (
-  config,
-  { speechRecognitionPermission, microphonePermission } = {}
-) => {
-  config = withInfoPlist(config, (config) => {
-    config.modResults = setSpeechRecognitionInfoPlist(config.modResults, {
-      speechRecognitionPermission,
-      microphonePermission,
-    });
-    return config;
+// Android needs no plugin: the permission and package query are in the library's own manifest.
+const withSpeechRecognition: ConfigPlugin<Props | void> = (config, props) =>
+  withInfoPlist(config, (mod) => {
+    setSpeechRecognitionInfoPlist(mod.modResults, props ?? {});
+    return mod;
   });
 
-  return config;
-};
-
-export default createRunOncePlugin(
-  withSpeechRecognition,
-  pkg.name,
-  pkg.version
-);
+export default createRunOncePlugin(withSpeechRecognition, pkg.name, pkg.version);

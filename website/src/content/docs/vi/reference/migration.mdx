@@ -1,0 +1,17 @@
+---
+title: "Nâng cấp từ 0.x"
+description: "Thay thế cho các hàm cũ."
+---
+
+| 0.x | 1.0 |
+| --- | --- |
+| `startSpeech(): boolean` | `start(options): Promise<void>`, `listen(options)` |
+| `stopSpeech()` | `stop()` |
+| `cancelSpeech()`, `destroySpeech()` | `abort()` |
+| `checkRecognitionPermission()` | `getPermissionsAsync()` |
+| `requestRecognitionPermission()` | `requestPermissionsAsync()` |
+| `addOnSpeechResultListener(({ value }) => …)` | `addListener('result', ({ transcript }) => …)` |
+| `addOnSpeechErrorListener(({ cause }) => …)` | `addListener('error', ({ code, message }) => …)` |
+| `addOnSpeechCancelledListener` | `addListener('end', ({ reason }) => …)` |
+
+Android không còn hiện hộp thoại của Google. App tự vẽ UI và cần quyền micro, `start()` sẽ tự xin.

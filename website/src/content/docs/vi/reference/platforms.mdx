@@ -1,0 +1,27 @@
+---
+title: "Nền tảng"
+description: "Khác biệt giữa iOS, Android và web."
+---
+
+| | iOS 16.4+ | Android 7+ | Web |
+| --- | --- | --- | --- |
+| Bộ nhận dạng | `SFSpeechRecognizer` | `SpeechRecognizer` | Web Speech API |
+| `requiresOnDeviceRecognition` | Tuỳ ngôn ngữ | Android 12+ | Một số trình duyệt |
+| `contextualStrings` | ✓ | Android 13+ | ✗ |
+| `punctuation` | ✓ | Android 13+ | ✗ |
+| `getSupportedLocalesAsync` | ✓ | Android 13+ | ✗ |
+| `volume` | ✓ | ✓ | Máy tính |
+
+## iOS
+
+Âm thanh có thể được gửi tới Apple trừ khi bật `requiresOnDeviceRecognition`. Sau 8 giây im lặng, câu kết thúc với `no-speech`. Audio session của app được trả lại như cũ sau đó.
+
+## Android
+
+Việc nhận dạng do một dịch vụ trên máy đảm nhiệm, thường là của Google. Chất lượng, ngôn ngữ và cách xử lý im lặng có thể khác nhau. Một số dịch vụ phát tiếng mỗi lần bắt đầu nên với `continuous` bạn sẽ nghe thấy sau mỗi câu, và từ nói đúng lúc chuyển câu có thể bị mất.
+
+## Web
+
+Chrome và Edge dùng được ngay. Firefox yêu cầu tải thêm gói ngôn ngữ, sau đó dùng được.
+
+Cần HTTPS hoặc localhost. Chrome gửi âm thanh tới Google. Trình duyệt không cho biết âm lượng nên module đo qua một luồng thứ hai, chỉ khi có nơi đang nghe. Trong `iframe`, cần đặt `allow="microphone"`.

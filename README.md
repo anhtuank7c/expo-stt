@@ -1,127 +1,84 @@
 # expo-stt
 
-Unofficial Speech To Text module for Expo which supported iOS and Android
+**English** | [Tiếng Việt](README.vi.md)
 
-So sorry that I am unemployed and don't have much money to spend more time to make this module work also for web.
+Speech to text for Expo, with one small API that behaves the same on iOS, Android and web.
 
-If you still want to support web platform, please follow this article https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API
+**[Documentation with live demos and copyable code →](https://anhtuank7c.github.io/expo-stt/)**
 
-![Demo speech to text](demo.png "Demo Speech To Text")
+```ts
+import { listen } from 'expo-stt';
 
-# API documentation
-
-- [Documentation for the main branch](https://github.com/expo/expo/blob/main/docs/pages/versions/unversioned/sdk/stt.md)
-- [Documentation for the latest stable release](https://docs.expo.dev/versions/latest/sdk/stt/)
-
-# Installation in managed Expo projects
-
-For [managed](https://docs.expo.dev/versions/latest/introduction/managed-vs-bare/) Expo projects, please follow the installation instructions in the [API documentation for the latest stable release](#api-documentation). If you follow the link and there is no documentation available then this library is not yet usable within managed projects &mdash; it is likely to be included in an upcoming Expo SDK release.
-
-# Installation in bare React Native projects
-
-For bare React Native projects, you must ensure that you have [installed and configured the `expo` package](https://docs.expo.dev/bare/installing-expo-modules/) before continuing.
-
-### Add the package to your npm dependencies
-
-```
-npm install expo-stt
-or
-yarn add expo-stt
+const { transcript } = await listen({ locale: 'en-US' });
 ```
 
-Remember, this module doesn't support [Expo Go](https://expo.dev/expo-go).
-So for Expo project, you will need to [generates native code](https://docs.expo.dev/workflow/prebuild/#clean) (Bare React Native project can skip this step)
+## What you see is what you get
 
-```
-npx expo prebuild --clean
-```
+Each demo is one file in [`example/scenes/`](example/scenes). The documentation runs that file and prints it: copy it, and you have what you saw.
 
-### Configure for iOS (Bare React Native project only)
+<table>
+  <tr>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/notes/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/notes.png" width="200" alt="Voice notes"><br><b>Voice notes</b></a><br>Dictation that survives pauses: it keeps listening until you stop it.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/search/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/search.png" width="200" alt="Voice search"><br><b>Voice search</b></a><br>One phrase, one await: the result of listen() goes into the search field.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/chat/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/chat.png" width="200" alt="Hold to talk"><br><b>Hold to talk</b></a><br>Hold to speak, release to send, slide left to cancel.</td>
+  </tr>
+  <tr>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/commands/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/commands.png" width="200" alt="Voice commands"><br><b>Voice commands</b></a><br>A smart home that tries every alternative until one makes sense.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/form/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/form.png" width="200" alt="Hands-free form"><br><b>Hands-free form</b></a><br>Asks one question after the other, with a plain for loop.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/practice/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/practice.png" width="200" alt="Pronunciation"><br><b>Pronunciation</b></a><br>Words light up while you read them, then you get a score.</td>
+  </tr>
+</table>
 
-Run `npx pod-install` after installing the npm package.
-## Add missing permissions for iOS
+## Install
 
-Add following key to plugins of `app.json` in Expo project
-This is an optional, just use in case you want to customize the permission string
-
-```
-  "plugins": [
-    [
-      "expo-stt",
-      {
-        "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone",
-        "speechRecognitionPermission": "Allow $(PRODUCT_NAME) to access your speech recognition"
-      }
-    ]
-  ]
+```sh
+npx expo install expo-stt
 ```
 
-For Bare React Native project, you need to add these key to `Info.plist` in `ios` directory
-
-```
-  <key>NSMicrophoneUsageDescription</key>
-  <string>Allow $(PRODUCT_NAME) to access your microphone</string>
-  <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Allow $(PRODUCT_NAME) to access your speech recognition</string>
+```json
+{ "expo": { "plugins": ["expo-stt"] } }
 ```
 
-## Usage
+Expo SDK 58 or newer, in a [development build](https://docs.expo.dev/develop/development-builds/introduction/). Not in Expo Go.
 
-Register some listeners
-```
-  import * as ExpoStt from 'expo-stt';
+## Browsers
 
-  useEffect(() => {
-    const onSpeechStart = ExpoStt.addOnSpeechStartListener(() => {
-      setSpokenText("");
-      setError(undefined);
-      setRecognizing(true);
-    });
+| Browser | Speech recognition |
+| --- | --- |
+| Chrome, Edge | Works right away. Chrome sends the audio to Google |
+| Firefox | Asks to download a language pack first, then works |
+| Others | `getCapabilities().recognition` tells. Without it, `start()` and `listen()` reject with `service-unavailable` |
 
-    const onSpeechResult = ExpoStt.addOnSpeechResultListener(({ value }) => {
-      setSpokenText(value.join());
-    });
+The page needs HTTPS or localhost.
 
-    const onSpeechCancelled = ExpoStt.addOnSpeechCancelledListener(() => {
-      setRecognizing(false);
-    });
+## Use
 
-    const onSpeechError = ExpoStt.addOnSpeechErrorListener(({ cause }) => {
-      setError(cause);
-      setRecognizing(false);
-    });
+```tsx
+import { useSpeechRecognition } from 'expo-stt';
 
-    const onSpeechEnd = ExpoStt.addOnSpeechEndListener(() => {
-      setRecognizing(false);
-    });
+function Dictation() {
+  const { transcript, isActive, toggle, error } = useSpeechRecognition({ continuous: true });
 
-    return () => {
-      onSpeechStart.remove();
-      onSpeechResult.remove();
-      onSpeechCancelled.remove();
-      onSpeechError.remove();
-      onSpeechEnd.remove();
-    };
-  }, []);
+  return (
+    <>
+      <Text>{transcript}</Text>
+      {error && <Text>{error.code}</Text>}
+      <Button title={isActive ? 'Stop' : 'Speak'} onPress={() => void toggle()} />
+    </>
+  );
+}
 ```
 
-There are some functions available to call such as:
+| You want | Use |
+| --- | --- |
+| One phrase | [`listen()`](https://anhtuank7c.github.io/expo-stt/reference/api/#listen) |
+| A screen that shows what is said | [`useSpeechRecognition()`](https://anhtuank7c.github.io/expo-stt/reference/api/#usespeechrecognition) |
+| A button to hold while talking | [`useHoldToTalk()`](https://anhtuank7c.github.io/expo-stt/reference/api/#useholdtotalk) |
+| A waveform | [`useSpeechVolume()`](https://anhtuank7c.github.io/expo-stt/reference/api/#usespeechvolume) |
+| Full control outside of React | [`start()`, `stop()`, `abort()`, `addListener()`](https://anhtuank7c.github.io/expo-stt/reference/api/#start) |
 
-* ExpoStt.startSpeech()
-* ExpoStt.stopSpeech()
-* ExpoStt.cancelSpeech()
-* ExpoStt.destroySpeech()
-* ExpoStt.requestRecognitionPermission()
-* ExpoStt.checkRecognitionPermission()
+[API](https://anhtuank7c.github.io/expo-stt/reference/api/) · [Platforms](https://anhtuank7c.github.io/expo-stt/reference/platforms/) · [Migrating from 0.x](https://anhtuank7c.github.io/expo-stt/reference/migration/) · [Architecture](docs/en/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
-Take a look into `example/App.tsx` for completed example
+## License
 
-# Contributing
-
-Contributions are very welcome! Please refer to guidelines described in the [contributing guide]( https://github.com/expo/expo#contributing).
-
-## Author
-
-I am looking for a job as a React native developer, remote work is preferred.
-
-Check out my CV: https://anhtuank7c.github.io
+MIT © [Tuan Nguyen Anh](https://anhtuank7c.github.io)

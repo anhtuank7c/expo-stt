@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+build/
+dist/
+android/
+example/android/
+example/ios/
+package-lock.json
+*.md
+*.mdx
+website/
+docs/

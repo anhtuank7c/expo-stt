@@ -1,67 +1,40 @@
-import {
-  NativeModulesProxy,
-  EventEmitter,
-  Subscription,
-  PermissionResponse,
-} from "expo-modules-core";
+import { createPermissionHook, type PermissionResponse } from 'expo';
 
-// Import the native module. On web, it will be resolved to ExpoStt.web.ts
-// and on native platforms to ExpoStt.ts
-import {
-  OnSpeechResultEventPayload,
-  OnSpeechErrorEventPayload,
-  ReactEvents,
-} from "./ExpoStt.types";
-import ExpoSttModule from "./ExpoSttModule";
+import type { SpeechCapabilities } from './ExpoStt.types';
+import ExpoSttModule from './ExpoSttModule';
 
-export function startSpeech(): boolean {
-  return ExpoSttModule.startSpeech();
-}
-export function stopSpeech(): void {
-  return ExpoSttModule.stopSpeech();
-}
-export function cancelSpeech(): void {
-  return ExpoSttModule.cancelSpeech();
-}
-export function destroySpeech(): void {
-  return ExpoSttModule.destroySpeech();
-}
-export function requestRecognitionPermission(): Promise<PermissionResponse> {
-  return ExpoSttModule.requestRecognitionPermission();
-}
-export function checkRecognitionPermission(): Promise<PermissionResponse> {
-  return ExpoSttModule.checkRecognitionPermission();
+/** What this device or browser can do, for a locale or for the default one. */
+export function getCapabilities(locale?: string): SpeechCapabilities {
+  return ExpoSttModule.getCapabilities(locale ?? null);
 }
 
-const emitter = new EventEmitter(ExpoSttModule ?? NativeModulesProxy.ExpoStt);
-
-export function addOnSpeechStartListener(listener: () => void): Subscription {
-  return emitter.addListener<void>(ReactEvents.onSpeechStart, listener);
-}
-export function addOnSpeechEndListener(listener: () => void): Subscription {
-  return emitter.addListener(ReactEvents.onSpeechEnd, listener);
-}
-export function addOnSpeechCancelledListener(
-  listener: () => void
-): Subscription {
-  return emitter.addListener<void>(ReactEvents.onSpeechCancelled, listener);
-}
-export function addOnSpeechResultListener(
-  listener: (event: OnSpeechResultEventPayload) => void
-): Subscription {
-  return emitter.addListener<OnSpeechResultEventPayload>(
-    ReactEvents.onSpeechResult,
-    listener
-  );
+/** Locales the recognizer reports. An empty list means the platform cannot tell. */
+export function getSupportedLocalesAsync(): Promise<string[]> {
+  return ExpoSttModule.getSupportedLocalesAsync();
 }
 
-export function addOnSpeechErrorListener(
-  listener: (event: OnSpeechErrorEventPayload) => void
-): Subscription {
-  return emitter.addListener<OnSpeechErrorEventPayload>(
-    ReactEvents.onSpeechError,
-    listener
-  );
+/** Checks the microphone and, on iOS, speech recognition permissions. */
+export function getPermissionsAsync(): Promise<PermissionResponse> {
+  return ExpoSttModule.getPermissionsAsync();
 }
 
-export { OnSpeechResultEventPayload, OnSpeechErrorEventPayload, ReactEvents };
+/** Asks for those permissions. `start()` already does it: call this to ask earlier. */
+export function requestPermissionsAsync(): Promise<PermissionResponse> {
+  return ExpoSttModule.requestPermissionsAsync();
+}
+
+export const useSpeechPermissions = createPermissionHook({
+  getMethod: getPermissionsAsync,
+  requestMethod: requestPermissionsAsync,
+});
+
+export * from './ExpoStt.types';
+export { SpeechError } from './SpeechError';
+export { abort, addListener, start, stop } from './controller';
+export { listen } from './listen';
+export type { ListenOptions } from './listen';
+export { useSpeechRecognition } from './useSpeechRecognition';
+export type { SpeechRecognition, SpeechStatus, UseSpeechRecognitionOptions } from './useSpeechRecognition';
+export { useHoldToTalk } from './useHoldToTalk';
+export type { HoldCancelReason, HoldToTalk, UseHoldToTalkOptions } from './useHoldToTalk';
+export { useSpeechVolume } from './useSpeechVolume';

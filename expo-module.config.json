@@ -1,16 +1,9 @@
 {
-  "platforms": [
-    "ios",
-    "android"
-  ],
-  "ios": {
-    "modules": [
-      "ExpoSttModule"
-    ]
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["ExpoSttModule"]
   },
   "android": {
-    "modules": [
-      "expo.modules.stt.ExpoSttModule"
-    ]
+    "modules": ["expo.modules.stt.ExpoSttModule"]
   }
 }

@@ -10,18 +10,22 @@ Pod::Spec.new do |s|
   s.license        = package['license']
   s.author         = package['author']
   s.homepage       = package['homepage']
-  s.platform       = :ios, '13.0'
-  s.swift_version  = '5.4'
-  s.source         = { git: 'https://github.com/anhtuank7c/expo-stt' }
+  s.platforms      = { :ios => '16.4' }
+  s.swift_version  = '5.9'
+  s.source         = { git: 'https://github.com/anhtuank7c/expo-stt.git' }
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
 
   # Swift/Objective-C compatibility
   s.pod_target_xcconfig = {
-    'DEFINES_MODULE' => 'YES',
-    'SWIFT_COMPILATION_MODE' => 'wholemodule'
+    'DEFINES_MODULE' => 'YES'
   }
-  
-  s.source_files = "**/*.{h,m,swift}"
+
+  s.source_files = "**/*.{h,m,mm,swift}"
+  s.exclude_files = "Tests/**"
+
+  s.test_spec 'Tests' do |test_spec|
+    test_spec.source_files = 'Tests/**/*.swift'
+  end
 end

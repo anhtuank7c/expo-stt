@@ -1,0 +1,62 @@
+:root {
+  --sl-color-accent-low: #4a160c;
+  --sl-color-accent: #e0604a;
+  --sl-color-accent-high: #ffd3ca;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe2dc;
+  --sl-color-accent: #b3361f;
+  --sl-color-accent-high: #5a1a0e;
+}
+
+/* Numbered "How it works" steps next to a demo. */
+.side ol {
+  padding-left: 1.25rem;
+}
+.side ol li {
+  margin-bottom: 0.5rem;
+}
+
+/* A grid of example cards on the gallery pages. */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.gallery a {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--sl-color-gray-7, var(--sl-color-gray-6));
+}
+.gallery a:hover {
+  border-color: var(--sl-color-accent);
+}
+.gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 390 / 844;
+  object-fit: cover;
+  object-position: top;
+  background: #111;
+}
+.gallery .text {
+  padding: 0.75rem 1rem 1rem;
+}
+.gallery strong {
+  display: block;
+  font-size: var(--sl-text-base);
+}
+.gallery span {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+
+/* The screenshot in the home page hero. */
+.hero-shot {
+  border-radius: 28px;
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.45);
+}

@@ -1,0 +1,69 @@
+---
+title: "Expo STT"
+description: "Speech to text for Expo on iOS, Android and web."
+template: splash
+hero:
+  tagline: Speech to text for Expo, with one small API that behaves the same on iOS, Android and web. Every demo here runs live, above the code that runs in it.
+  image:
+    html: '<img class="hero-shot" src="/expo-stt/media/notes.png" alt="A note being dictated" width="240" />'
+  actions:
+    - text: Get started
+      link: /expo-stt/getting-started/
+      icon: right-arrow
+    - text: Try the demos
+      link: /expo-stt/examples/
+      variant: secondary
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Demo from '../../components/Demo.astro';
+
+## One await
+
+```ts
+import { listen } from 'expo-stt';
+
+const { transcript } = await listen({ locale: 'en-US' });
+```
+
+It asks for permission, opens the microphone, waits until the user stops talking and closes everything again.
+
+## Or a hook
+
+<Demo scene="notes">
+
+```tsx
+import { useSpeechRecognition } from 'expo-stt';
+
+function Dictation() {
+  const { transcript, isActive, toggle } =
+    useSpeechRecognition({ continuous: true });
+
+  return (
+    <>
+      <Text>{transcript}</Text>
+      <Button
+        title={isActive ? 'Stop' : 'Speak'}
+        onPress={() => void toggle()}
+      />
+    </>
+  );
+}
+```
+
+</Demo>
+
+<CardGrid>
+  <Card title="Same on every platform" icon="laptop">
+    One state machine, implemented and tested three times: every session that starts ends exactly once, with the same error codes.
+  </Card>
+  <Card title="Continuous" icon="random">
+    Keeps listening through pauses, and keeps final and interim text apart.
+  </Card>
+  <Card title="Volume" icon="star">
+    A level from 0 to 1 for waveforms and halos, without re-rendering your screen.
+  </Card>
+  <Card title="No dependencies" icon="rocket">
+    The recognizer of the platform and nothing else. No UI to fight with.
+  </Card>
+</CardGrid>

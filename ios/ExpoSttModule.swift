@@ -1,259 +1,160 @@
 import ExpoModulesCore
 import Speech
-import AVFAudio
-import AVFoundation
 
-enum AuthorizationStatus {
-    case notDetermined, denied, restricted, authorized
+struct SpeechOptions: Record {
+  @Field var locale: String?
+  @Field var continuous: Bool = false
+  @Field var interimResults: Bool = true
+  @Field var maxAlternatives: Int = 1
+  @Field var silenceTimeout: Double = 2000
+  @Field var contextualStrings: [String] = []
+  @Field var punctuation: Bool = true
+  @Field var requiresOnDeviceRecognition: Bool = false
 }
+
 public class ExpoSttModule: Module {
-    private var averagePowerForChannel0: Float?
-    private var averagePowerForChannel1: Float?
-    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
-    private var recognitionTask: SFSpeechRecognitionTask?
-    private var audioEngine: AVAudioEngine?
-    private var audioSession: AVAudioSession?
-    private var speechRecognizer: SFSpeechRecognizer?
-    private var sessionId: String?
-    private var priorAudioCategory: AVAudioSession.Category?
-    private var priorAudioCategoryOptions: AVAudioSession.CategoryOptions?
-    private var isTearingDown: Bool = false
-    private var continuous: Bool = false
-    
-    private func teardown() {
-        isTearingDown = true
-        recognitionTask?.cancel()
-        recognitionTask = nil
-
-        // set back audio session category
-        resetAudioSession()
-
-        // end recognition request
-        recognitionRequest?.endAudio()
-
-        // stop audio engine and dereference it for re-allocation
-        if (audioEngine != nil) {
-            // remove tap on bus
-            audioEngine?.inputNode.removeTap(onBus: 0)
-            audioEngine?.inputNode.reset()
-            if (audioEngine?.isRunning == true) {
-                audioEngine?.stop()
-                audioEngine?.reset()
-            }
-            audioEngine = nil
-        }
-        recognitionRequest = nil
-        sessionId = nil
-        isTearingDown = false
-    }
-    
-    private func isHeadsetPluggedIn() -> Bool {
-        let route = AVAudioSession.sharedInstance().currentRoute
-        for desc in route.outputs {
-            if desc.portType == .headphones || desc.portType == .bluetoothA2DP {
-                return true
-            }
-        }
-        return false
-    }
-    
-    private func isHeadSetBluetooth() -> Bool {
-        let input = AVAudioSession.sharedInstance().availableInputs ?? []
-        for port in input {
-            if port.portType == .bluetoothHFP {
-                return true
-            }
-        }
-        return false
-    }
-    
-    private func setupAudioSession() -> Bool {
-        guard let audioSession = audioSession else {
-            return false
-        }
-        do {
-            if isHeadsetPluggedIn() || isHeadSetBluetooth() {
-                try audioSession.setCategory(.playAndRecord, options: .allowBluetooth)
-            } else {
-                try audioSession.setCategory(.playAndRecord, options: .defaultToSpeaker)
-            }
-            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
-            return true
-        } catch {
-            return false
-        }
-    }
-    
-    private func resetAudioSession() -> Void {
-        if audioSession == nil {
-            audioSession = AVAudioSession.sharedInstance()
-        }
-        guard let priorAudioCategory = priorAudioCategory, let priorAudioCategoryOptions = priorAudioCategoryOptions, let audioCategory = audioSession?.category, let audioCategoryOptions = audioSession?.categoryOptions else {
-            return
-        }
-        if priorAudioCategory == audioCategory && priorAudioCategoryOptions == audioCategoryOptions {
-            return
-        }
-        do {
-            // reset back to the previous category
-            if isHeadsetPluggedIn() || isHeadSetBluetooth() {
-                try audioSession?.setCategory(priorAudioCategory, options: .allowBluetooth)
-            } else {
-                try audioSession?.setCategory(priorAudioCategory, options: priorAudioCategoryOptions)
-            }
-        } catch {
-            print("Failed to reset to the previous category")
-        }
-        audioSession = nil
-    }
-    
-    private func setupAndStartRecognizing(_ localeStr: String? = nil) throws {
-        audioSession = AVAudioSession.sharedInstance()
-        priorAudioCategory = audioSession?.category
-        priorAudioCategoryOptions = audioSession?.categoryOptions
-        teardown()
-        sessionId = UUID().uuidString
-        var locale: Locale?
-        if localeStr != nil {
-            locale = Locale(identifier: localeStr!)
-        }
-        if locale != nil {
-            speechRecognizer = SFSpeechRecognizer(locale: locale!)
-        } else {
-            speechRecognizer = SFSpeechRecognizer()
-        }
-        if !setupAudioSession() {
-            sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Cannot setup audio session"])
-            teardown()
-            return
-        }
-        
-        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-        // Configure request so that results are returned before audio recording is finished
-        recognitionRequest?.shouldReportPartialResults = true
-
-        // Force speech recognition to be on-device
-        if #available(iOS 13, *) {
-            recognitionRequest?.requiresOnDeviceRecognition = true
-        }
-        if recognitionRequest == nil {
-            sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Cannot initialize recognition request"])
-            teardown()
-            return
-        }
-        if audioEngine == nil {
-            audioEngine = AVAudioEngine()
-        }
-        let inputNode = audioEngine?.inputNode
-        if inputNode == nil {
-            sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Missing input node"])
-            teardown()
-            return
-        }
-        sendEvent(ReactEvents.onSpeechStart.rawValue)
-        let taskSessionid = sessionId
-        recognitionTask = speechRecognizer?.recognitionTask(with: recognitionRequest!, resultHandler: { (result, error) in
-            if taskSessionid != self.sessionId {
-                self.teardown()
-                return
-            }
-            if error != nil {
-                self.sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": error?.localizedDescription])
-                self.teardown()
-                return
-            }
-            if result == nil {
-                self.sendEvent(ReactEvents.onSpeechEnd.rawValue)
-                self.teardown()
-                return
-            }
-            var finalResult = [String]()
-            if let result = result?.bestTranscription.formattedString {
-                finalResult.append(result)
-            }
-            self.sendEvent(ReactEvents.onSpeechResult.rawValue, ["value": finalResult])
-            if result?.isFinal == true || self.recognitionTask?.isCancelled == true || self.recognitionTask?.isFinishing == true {
-                self.sendEvent(ReactEvents.onSpeechEnd.rawValue)
-                if !self.continuous {
-                    self.teardown()
-                }
-            }
-        })
-        
-        let recordingFormat = inputNode?.outputFormat(forBus: 0)
-        let mixer = AVAudioMixerNode()
-        audioEngine?.attach(mixer)
-
-        // start recording and append recording buffer to speech recognizer
-        mixer.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
-            self.recognitionRequest?.append(buffer)
-        }
-        audioEngine?.connect(inputNode!, to: mixer, format: recordingFormat)
-        audioEngine?.prepare()
-        try audioEngine?.start()
-    }
+  // Only touched on the main queue.
+  private var session: SpeechSession?
+  private var engine: SpeechEngine?
 
   public func definition() -> ModuleDefinition {
-      Name("ExpoStt")
-      Events(ReactEvents.allCases.map { $0.rawValue })
-      OnCreate {
-          self.appContext?.permissions?.register([MicrophoneRequester(), SpeechRecognitionRequester()])
+    Name("ExpoStt")
+
+    Events("start", "result", "volume", "error", "end")
+
+    OnCreate {
+      self.appContext?.permissions?.register([SpeechPermissionRequester()])
+    }
+
+    OnDestroy {
+      // No JavaScript is left to notify, so skip the session and only free the microphone.
+      let engine = self.engine
+      self.engine = nil
+      self.session = nil
+      DispatchQueue.main.async {
+        engine?.release()
       }
-      
-      OnDestroy {
-          teardown()
+    }
+
+    OnAppEntersBackground {
+      DispatchQueue.main.async { [weak self] in
+        self?.session?.fail(.interrupted, "The app went to the background.")
       }
-      
-      AsyncFunction("requestRecognitionPermission", { (promise: Promise) -> Void in
-          guard let permissions = self.appContext?.permissions else {
-              return promise.reject(PermissionsModuleNotFoundException())
-          }
-          permissions.askForPermission(usingRequesterClass: SpeechRecognitionRequester.self, resolve: promise.resolver, reject: promise.legacyRejecter)
-      })
-      
-      AsyncFunction("checkRecognitionPermission", { (promise: Promise) -> Void in
-          guard let permissions = self.appContext?.permissions else {
-              return promise.reject(PermissionsModuleNotFoundException())
-          }
-          permissions.getPermissionUsingRequesterClass(SpeechRecognitionRequester.self, resolve: promise.resolve, reject: promise.legacyRejecter)
-      })
-      
-      Function("stopSpeech") {
-          recognitionTask?.finish()
+    }
+
+    AsyncFunction("start") { (options: SpeechOptions, promise: Promise) in
+      self.start(options, promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("stop") {
+      if self.session?.requestStop() == true {
+        self.engine?.stop()
       }
-      
-      Function("cancelSpeech") {
-          recognitionTask?.cancel()
-      }
-      
-      Function("destroySpeech") {
-          teardown()
-      }
-      
-      Function("startSpeech") { () -> Bool in
-          if recognitionTask != nil {
-              sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Speech recognition already started!"])
-              return false
-          }
-          guard let permissions = self.appContext?.permissions else {
-              sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Permissions module not found. Are you sure that Expo modules are properly linked?"])
-              return false
-          }
-          guard permissions.hasGrantedPermission(usingRequesterClass: SpeechRecognitionRequester.self) else {
-              sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Missing speech recognition or microphone permission"])
-              return false
-          }
-          speechRecognizer = SFSpeechRecognizer()
-          guard (speechRecognizer?.isAvailable) != nil else {
-              sendEvent(ReactEvents.onSpeechError.rawValue, ["cause": "Speech recognition is not available. Please increase your minimum deployment target to 13.0 or higher."])
-              return false
-          }
-          do {
-              try setupAndStartRecognizing()
-              return true
-          } catch {
-              return false
-          }
-      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("abort") {
+      self.session?.abort()
+    }.runOnQueue(.main)
+
+    Function("getCapabilities") { (locale: String?) -> [String: Bool] in
+      let recognizer = SFSpeechRecognizer(locale: locale.map(Locale.init(identifier:)) ?? Locale.current)
+      return [
+        "recognition": recognizer?.isAvailable ?? false,
+        "onDevice": recognizer?.supportsOnDeviceRecognition ?? false,
+        "contextualStrings": true,
+        "punctuation": true
+      ]
+    }
+
+    AsyncFunction("getSupportedLocalesAsync") { () -> [String] in
+      return SFSpeechRecognizer.supportedLocales()
+        .map { $0.identifier.replacingOccurrences(of: "_", with: "-") }
+        .sorted()
+    }
+
+    AsyncFunction("getPermissionsAsync") { (promise: Promise) in
+      self.appContext?.permissions?.getPermissionUsingRequesterClass(
+        SpeechPermissionRequester.self,
+        resolve: promise.legacyResolver,
+        reject: promise.legacyRejecter
+      )
+    }
+
+    AsyncFunction("requestPermissionsAsync") { (promise: Promise) in
+      self.appContext?.permissions?.askForPermission(
+        usingRequesterClass: SpeechPermissionRequester.self,
+        resolve: promise.legacyResolver,
+        reject: promise.legacyRejecter
+      )
+    }
+  }
+
+  private func start(_ options: SpeechOptions, _ promise: Promise) {
+    guard session == nil else {
+      promise.reject(
+        SpeechErrorCode.busy.rawValue,
+        "A speech recognition session is already running."
+      )
+      return
+    }
+    let permissions = appContext?.permissions
+    guard
+      SpeechPermissionRequester.missingUsageKeys.isEmpty,
+      permissions?.hasGrantedPermission(usingRequesterClass: SpeechPermissionRequester.self) == true
+    else {
+      promise.reject(
+        SpeechErrorCode.notAllowed.rawValue,
+        "Microphone or speech recognition permission is missing. Call requestPermissionsAsync() first."
+      )
+      return
+    }
+
+    let engine = SpeechEngine(options: options) { [weak self] level in
+      self?.sendEvent("volume", ["level": level])
+    }
+    let session = SpeechSession(
+      interimResults: options.interimResults,
+      continuous: options.continuous,
+      delegate: SpeechSessionDelegate(
+        emit: { [weak self] event in
+          self?.send(event)
+        },
+        onStarted: {
+          promise.resolve()
+        },
+        onStartFailed: { code, message in
+          promise.reject(code.rawValue, message)
+        },
+        onNextSegment: { [weak engine] in
+          engine?.nextSegment()
+        },
+        onClosed: { [weak self] in
+          engine.release()
+          self?.engine = nil
+          self?.session = nil
+        }
+      )
+    )
+    self.engine = engine
+    self.session = session
+    engine.start(session)
+  }
+
+  private func send(_ event: SpeechEvent) {
+    switch event {
+    case .start:
+      sendEvent("start")
+    case .result(let alternatives, let isFinal, let segment):
+      sendEvent("result", [
+        "transcript": alternatives[0],
+        "alternatives": alternatives,
+        "isFinal": isFinal,
+        "segment": segment
+      ])
+    case .error(let code, let message):
+      sendEvent("error", ["code": code.rawValue, "message": message])
+    case .end(let reason):
+      sendEvent("end", ["reason": reason])
+    }
   }
 }
