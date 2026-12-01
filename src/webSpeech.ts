@@ -1,7 +1,7 @@
 import type { SpeechErrorCode } from './ExpoStt.types';
 
 // TypeScript's DOM library does not fully declare the recognition half of the Web Speech API.
-type WebSpeechResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
+type WebSpeechResult = ArrayLike<{ transcript: string }>;
 
 export type WebSpeechRecognition = {
   lang: string;
@@ -18,9 +18,13 @@ export type WebSpeechRecognition = {
   abort(): void;
 };
 
-export function getWebSpeechRecognition(): (new () => WebSpeechRecognition) | null {
-  const scope = globalThis as any;
-  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
+type WebSpeechRecognitionClass = { new (): WebSpeechRecognition; prototype: WebSpeechRecognition };
+
+export function getWebSpeechRecognition(): WebSpeechRecognitionClass | null {
+  const scope = globalThis as Record<string, unknown>;
+  return (scope.SpeechRecognition ??
+    scope.webkitSpeechRecognition ??
+    null) as WebSpeechRecognitionClass | null;
 }
 
 export function toErrorCode(error: string): SpeechErrorCode {
@@ -41,15 +45,15 @@ export function toErrorCode(error: string): SpeechErrorCode {
   }
 }
 
-/** Joins the phrases of an utterance. Alternatives only exist for the last phrase. */
+/** Joins the parts of a phrase. Alternatives only exist for the last part. */
 export function toCandidates(results: ArrayLike<WebSpeechResult>, max: number): string[] {
-  const phrases = Array.from(results).filter((result) => result.length > 0);
-  if (phrases.length === 0) return [];
-  const prefix = phrases
+  const parts = Array.from(results).filter((result) => result.length > 0);
+  if (parts.length === 0) return [];
+  const prefix = parts
     .slice(0, -1)
-    .map((phrase) => phrase[0].transcript)
+    .map((part) => part[0].transcript)
     .join('');
-  return Array.from(phrases[phrases.length - 1])
+  return Array.from(parts[parts.length - 1])
     .slice(0, max)
     .map(({ transcript }) => (prefix + transcript).trim());
 }

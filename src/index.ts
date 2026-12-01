@@ -1,26 +1,11 @@
-import { createPermissionHook, type EventSubscription, type PermissionResponse } from 'expo';
+import { createPermissionHook, type PermissionResponse } from 'expo';
 
-import type { ExpoSttEvents, SpeechOptions } from './ExpoStt.types';
+import type { SpeechCapabilities } from './ExpoStt.types';
 import ExpoSttModule from './ExpoSttModule';
 
-/** Starts listening. Resolves once the microphone is open, rejects with a `SpeechErrorCode`. */
-export function start(options: SpeechOptions = {}): Promise<void> {
-  return ExpoSttModule.start(options);
-}
-
-/** Stops listening and delivers the final result. Does nothing without a session. */
-export function stop(): Promise<void> {
-  return ExpoSttModule.stop();
-}
-
-/** Stops listening and drops the result. Does nothing without a session. */
-export function abort(): Promise<void> {
-  return ExpoSttModule.abort();
-}
-
-/** Whether this device or browser has a speech recognizer. */
-export function isAvailable(): boolean {
-  return ExpoSttModule.isAvailable();
+/** What this device or browser can do, for a locale or for the default one. */
+export function getCapabilities(locale?: string): SpeechCapabilities {
+  return ExpoSttModule.getCapabilities(locale ?? null);
 }
 
 /** Locales the recognizer reports. An empty list means the platform cannot tell. */
@@ -33,23 +18,23 @@ export function getPermissionsAsync(): Promise<PermissionResponse> {
   return ExpoSttModule.getPermissionsAsync();
 }
 
-/** Asks for the microphone and, on iOS, speech recognition permissions. */
+/** Asks for those permissions. `start()` already does it: call this to ask earlier. */
 export function requestPermissionsAsync(): Promise<PermissionResponse> {
   return ExpoSttModule.requestPermissionsAsync();
 }
 
-export const usePermissions = createPermissionHook({
+export const useSpeechPermissions = createPermissionHook({
   getMethod: getPermissionsAsync,
   requestMethod: requestPermissionsAsync,
 });
 
-export function addListener<Name extends keyof ExpoSttEvents>(
-  eventName: Name,
-  listener: ExpoSttEvents[Name]
-): EventSubscription {
-  return ExpoSttModule.addListener(eventName, listener);
-}
-
 export * from './ExpoStt.types';
+export { SpeechError } from './SpeechError';
+export { abort, addListener, start, stop } from './controller';
+export { listen } from './listen';
+export type { ListenOptions } from './listen';
 export { useSpeechRecognition } from './useSpeechRecognition';
-export type { SpeechRecognitionStatus, UseSpeechRecognitionResult } from './useSpeechRecognition';
+export type { SpeechRecognition, SpeechStatus, UseSpeechRecognitionOptions } from './useSpeechRecognition';
+export { useHoldToTalk } from './useHoldToTalk';
+export type { HoldCancelReason, HoldToTalk, UseHoldToTalkOptions } from './useHoldToTalk';
+export { useSpeechVolume } from './useSpeechVolume';

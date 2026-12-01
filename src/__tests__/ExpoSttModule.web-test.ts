@@ -13,7 +13,7 @@ class FakeRecognition {
 const phrase = (isFinal: boolean, ...transcripts: string[]) =>
   Object.assign(
     transcripts.map((transcript) => ({ transcript })),
-    { isFinal }
+    { isFinal },
   );
 
 let log: unknown[];
@@ -50,13 +50,8 @@ it('joins phrases and finishes on end', async () => {
   expect(recognition.lang).toBe('vi-VN');
   recognition.onresult({ results: [phrase(true, 'xin'), phrase(false, ' chào')] });
   recognition.onend();
-  const event = { transcript: 'xin chào', alternatives: ['xin chào'] };
-  expect(log).toEqual([
-    'start',
-    { ...event, isFinal: false },
-    { ...event, isFinal: true },
-    'completed',
-  ]);
+  const event = { transcript: 'xin chào', alternatives: ['xin chào'], segment: 0 };
+  expect(log).toEqual(['start', { ...event, isFinal: false }, { ...event, isFinal: true }, 'completed']);
 });
 
 it('rejects a second start without disturbing the first', async () => {
@@ -75,7 +70,7 @@ it('rejects when the browser refuses the microphone', async () => {
 it('can restart from the end event', async () => {
   const first = await listen();
   let restarted: Promise<void> | undefined;
-  subscriptions.push(ExpoStt.addListener('end', () => (restarted ??= ExpoStt.start())));
+  subscriptions.push(ExpoStt.addListener('end', () => void (restarted ??= ExpoStt.start())));
   first.onend();
   FakeRecognition.last.onstart();
   await restarted;
@@ -94,7 +89,7 @@ it('completes when the browser never confirms stop', async () => {
 
 it('rejects without browser support', async () => {
   delete (globalThis as any).webkitSpeechRecognition;
-  expect(ExpoStt.isAvailable()).toBe(false);
+  expect(ExpoStt.getCapabilities().recognition).toBe(false);
   await expect(ExpoStt.start()).rejects.toMatchObject({ code: 'service-unavailable' });
 });
 
@@ -102,4 +97,51 @@ it('rejects on-device recognition the browser cannot do', async () => {
   await expect(ExpoStt.start({ requiresOnDeviceRecognition: true })).rejects.toMatchObject({
     code: 'service-unavailable',
   });
+});
+
+it('restarts the browser recognizer after each phrase of a continuous session', async () => {
+  jest.useFakeTimers();
+  const first = await listen({ continuous: true, interimResults: false });
+  first.onresult({ results: [phrase(true, 'one')] });
+  first.onend();
+  jest.advanceTimersByTime(150);
+  const second = FakeRecognition.last;
+  expect(second).not.toBe(first);
+  second.onstart();
+  second.onresult({ results: [phrase(true, 'two')] });
+  await ExpoStt.stop();
+  second.onend();
+  expect(log).toEqual([
+    'start',
+    { transcript: 'one', alternatives: ['one'], isFinal: true, segment: 0 },
+    { transcript: 'two', alternatives: ['two'], isFinal: true, segment: 1 },
+    'completed',
+  ]);
+});
+
+it('stops at once between two phrases', async () => {
+  jest.useFakeTimers();
+  const first = await listen({ continuous: true });
+  first.onend();
+  await ExpoStt.stop();
+  expect(log).toEqual(['start', 'completed']);
+});
+
+it('ends the phrase after the silence timeout', async () => {
+  jest.useFakeTimers();
+  const recognition = await listen({ silenceTimeout: 1000 });
+  recognition.onresult({ results: [phrase(false, 'a')] });
+  jest.advanceTimersByTime(999);
+  expect(recognition.stop).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(1);
+  expect(recognition.stop).toHaveBeenCalledTimes(1);
+});
+
+it('completes when stopped from the result of a continuous session', async () => {
+  const recognition = await listen({ continuous: true, interimResults: false });
+  subscriptions.push(ExpoStt.addListener('result', () => void ExpoStt.stop()));
+  recognition.onresult({ results: [phrase(true, 'one')] });
+  recognition.onend();
+  expect(log.at(-1)).toBe('completed');
+  expect(FakeRecognition.last).toBe(recognition);
 });

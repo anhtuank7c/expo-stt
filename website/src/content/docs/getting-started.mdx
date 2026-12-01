@@ -1,0 +1,72 @@
+---
+title: "Getting started"
+description: "Install the module and say something."
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Demo from '../../components/Demo.astro';
+
+<Demo scene="search">
+
+<Steps>
+
+1. Install it.
+
+   ```sh
+   npx expo install expo-stt
+   ```
+
+2. Add the config plugin. Both texts are optional.
+
+   ```json title="app.json"
+   {
+     "expo": {
+       "plugins": [
+         ["expo-stt", {
+           "microphonePermission": "Dictate notes",
+           "speechRecognitionPermission": "Turn speech into text"
+         }]
+       ]
+     }
+   }
+   ```
+
+3. Build the app. The module has native code, so it does not run in Expo Go.
+
+   ```sh
+   npx expo run:ios
+   npx expo run:android
+   ```
+
+4. Listen.
+
+   ```ts
+   import { listen, SpeechError } from 'expo-stt';
+
+   try {
+     const { transcript } = await listen();
+   } catch (error) {
+     console.warn(SpeechError.from(error).code);
+   }
+   ```
+
+</Steps>
+
+</Demo>
+
+## Requirements
+
+Expo SDK 58 or newer: iOS 16.4, Android 7, or a browser with the Web Speech API.
+
+## Bare React Native
+
+[Install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), add `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` to `Info.plist`, and run `npx pod-install`. Android needs no configuration.
+
+## Which API to use
+
+| You want | Use |
+| --- | --- |
+| One phrase: a search, an answer | [`listen()`](/expo-stt/reference/api/#listen) |
+| A screen that shows what is said | [`useSpeechRecognition()`](/expo-stt/reference/api/#usespeechrecognition) |
+| A button to hold while talking | [`useHoldToTalk()`](/expo-stt/reference/api/#useholdtotalk) |
+| Full control outside of React | [`start()`](/expo-stt/reference/api/#start), [`addListener()`](/expo-stt/reference/api/#addlistener) |

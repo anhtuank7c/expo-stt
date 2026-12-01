@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+public/media/
+public/playground/
+src/content/docs/examples/
+src/content/docs/vi/examples/

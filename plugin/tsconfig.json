@@ -4,12 +4,9 @@
     "module": "node16",
     "moduleResolution": "node16",
     "strict": true,
-    "declaration": true,
     "skipLibCheck": true,
-    "types": ["node"],
-    "outDir": "build",
-    "rootDir": "src"
+    "types": ["jest", "node"],
+    "noEmit": true
   },
-  "include": ["./src"],
-  "exclude": ["**/__tests__/*"]
+  "include": ["./src"]
 }

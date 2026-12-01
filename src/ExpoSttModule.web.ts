@@ -1,11 +1,21 @@
 import { NativeModule, PermissionStatus, registerWebModule, type PermissionResponse } from 'expo';
 
-import type { ExpoSttEvents, SpeechOptions } from './ExpoStt.types';
-import { SpeechError, SpeechSession } from './SpeechSession';
-import { getWebSpeechRecognition, toCandidates, toErrorCode } from './webSpeech';
-import type { WebSpeechRecognition } from './webSpeech';
+import type { SpeechCapabilities, SpeechEvents, SpeechOptions } from './ExpoStt.types';
+import { SpeechError } from './SpeechError';
+import { SpeechSession } from './SpeechSession';
+import { startVolumeMeter } from './volumeMeter';
+import { getWebSpeechRecognition, toCandidates, toErrorCode, type WebSpeechRecognition } from './webSpeech';
 
 const STOP_TIMEOUT_MS = 5000;
+// Browsers that end a phrase at once would otherwise restart in a busy loop.
+const RESTART_DELAY_MS = 150;
+const DEFAULT_SILENCE_MS = 2000;
+
+type Running = {
+  session: SpeechSession;
+  /** Ends the phrase. */
+  endSegment(): void;
+};
 
 function permission(status: PermissionStatus): PermissionResponse {
   return {
@@ -16,74 +26,40 @@ function permission(status: PermissionStatus): PermissionResponse {
   };
 }
 
-class ExpoSttModule extends NativeModule<ExpoSttEvents> {
-  private session: SpeechSession | null = null;
-  private recognition: WebSpeechRecognition | null = null;
-  private stopTimer: ReturnType<typeof setTimeout> | undefined;
+class ExpoSttModule extends NativeModule<SpeechEvents> {
+  private running: Running | null = null;
 
   async start(options: SpeechOptions = {}): Promise<void> {
-    if (this.session) {
+    if (this.running) {
       throw new SpeechError('busy', 'A speech recognition session is already running.');
     }
-    const Recognition = getWebSpeechRecognition();
-    if (!Recognition) {
+    if (!getWebSpeechRecognition()) {
       throw new SpeechError('service-unavailable', 'This browser cannot recognize speech.');
     }
-    const recognition = new Recognition();
-    if (options.requiresOnDeviceRecognition) {
-      if (!('processLocally' in recognition)) {
-        throw new SpeechError(
-          'service-unavailable',
-          'This browser does not support on-device speech recognition.'
-        );
-      }
-      recognition.processLocally = true;
+    if (options.requiresOnDeviceRecognition && !this.getCapabilities().onDevice) {
+      throw new SpeechError('service-unavailable', 'This browser cannot recognize speech on-device.');
     }
-    const maxAlternatives = Math.max(1, Math.floor(options.maxAlternatives ?? 1));
-    recognition.lang = options.locale ?? globalThis.navigator?.language ?? '';
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = maxAlternatives;
-
     return new Promise((resolve, reject) => {
-      const session = new SpeechSession(options.interimResults ?? true, {
-        emit: (name, ...args) => this.emit(name, ...args),
-        onStarted: resolve,
-        onStartFailed: reject,
-        onClosed: () => this.release(),
-      });
-      this.session = session;
-      this.recognition = recognition;
-
-      recognition.onstart = () => session.started();
-      // Browsers may finalize one phrase at a time, so the session only completes on `end`.
-      recognition.onresult = ({ results }) =>
-        session.result(toCandidates(results, maxAlternatives), false);
-      recognition.onerror = ({ error, message }) =>
-        session.fail(toErrorCode(error), message || `Speech recognition failed: ${error}.`);
-      recognition.onend = () => session.finish();
-
-      try {
-        recognition.start();
-      } catch (error) {
-        session.fail('unknown', error instanceof Error ? error.message : String(error));
-      }
+      this.run(options, resolve, reject);
     });
   }
 
   async stop(): Promise<void> {
-    const { session, recognition } = this;
-    if (!session?.requestStop()) return;
-    this.stopTimer = setTimeout(() => session.finish(), STOP_TIMEOUT_MS);
-    recognition?.stop();
+    if (this.running?.session.requestStop()) this.running.endSegment();
   }
 
   async abort(): Promise<void> {
-    this.session?.abort();
+    this.running?.session.abort();
   }
 
-  isAvailable(): boolean {
-    return getWebSpeechRecognition() !== null;
+  getCapabilities(): SpeechCapabilities {
+    const Recognition = getWebSpeechRecognition();
+    return {
+      recognition: Recognition !== null,
+      onDevice: Recognition !== null && 'processLocally' in Recognition.prototype,
+      contextualStrings: false,
+      punctuation: false,
+    };
   }
 
   async getSupportedLocalesAsync(): Promise<string[]> {
@@ -92,9 +68,7 @@ class ExpoSttModule extends NativeModule<ExpoSttEvents> {
 
   async getPermissionsAsync(): Promise<PermissionResponse> {
     try {
-      const { state } = await navigator.permissions.query({
-        name: 'microphone' as PermissionName,
-      });
+      const { state } = await navigator.permissions.query({ name: 'microphone' });
       if (state === 'granted') return permission(PermissionStatus.GRANTED);
       if (state === 'denied') return permission(PermissionStatus.DENIED);
     } catch {
@@ -110,26 +84,102 @@ class ExpoSttModule extends NativeModule<ExpoSttEvents> {
       return permission(PermissionStatus.GRANTED);
     } catch (error) {
       // Other failures, such as a missing microphone, say nothing about the permission.
-      const denied = (error as Error | undefined)?.name === 'NotAllowedError';
-      return denied ? permission(PermissionStatus.DENIED) : this.getPermissionsAsync();
+      const isDenied = (error as Error | undefined)?.name === 'NotAllowedError';
+      return isDenied ? permission(PermissionStatus.DENIED) : this.getPermissionsAsync();
     }
   }
 
-  private release() {
-    clearTimeout(this.stopTimer);
-    const { recognition } = this;
-    this.session = null;
-    this.recognition = null;
-    if (!recognition) return;
-    recognition.onstart = null;
-    recognition.onresult = null;
-    recognition.onerror = null;
-    recognition.onend = null;
-    try {
-      recognition.abort();
-    } catch {
-      // It never started.
-    }
+  private run(options: SpeechOptions, resolve: () => void, reject: (error: SpeechError) => void) {
+    const maxAlternatives = Math.max(1, Math.floor(options.maxAlternatives ?? 1));
+    const silenceTimeout = Math.max(0, options.silenceTimeout ?? DEFAULT_SILENCE_MS);
+    let recognition: WebSpeechRecognition | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopMeter: (() => void) | undefined;
+
+    const schedule = (delay: number, action: () => void) => {
+      clearTimeout(timer);
+      timer = setTimeout(action, delay);
+    };
+
+    const detach = () => {
+      clearTimeout(timer);
+      const old = recognition;
+      recognition = null;
+      if (!old) return;
+      old.onstart = old.onresult = old.onerror = old.onend = null;
+      try {
+        old.abort();
+      } catch {
+        // It never started.
+      }
+    };
+
+    const endSegment = () => {
+      if (!recognition) {
+        // Between two phrases there is nothing to wait for.
+        session.finish();
+        return;
+      }
+      schedule(STOP_TIMEOUT_MS, () => session.finish());
+      recognition.stop();
+    };
+
+    const startSegment = () => {
+      const Recognition = getWebSpeechRecognition();
+      if (!Recognition) return;
+      const current = new Recognition();
+      recognition = current;
+      current.lang = options.locale ?? globalThis.navigator?.language ?? '';
+      current.continuous = false;
+      current.interimResults = true;
+      current.maxAlternatives = maxAlternatives;
+      if (options.requiresOnDeviceRecognition) current.processLocally = true;
+
+      current.onstart = () => session.started();
+      // Browsers may finalize part of a phrase, so the phrase is only over on `end`.
+      current.onresult = ({ results }) => {
+        session.result(toCandidates(results, maxAlternatives), false);
+        if (recognition === current && !isStopping) schedule(silenceTimeout, endSegment);
+      };
+      current.onerror = ({ error, message }) =>
+        session.fail(toErrorCode(error), message || `Speech recognition failed: ${error}.`);
+      current.onend = () => session.finish();
+
+      try {
+        current.start();
+      } catch (error) {
+        session.fail('unknown', error instanceof Error ? error.message : String(error));
+      }
+    };
+
+    let isStopping = false;
+    const session = new SpeechSession(options.interimResults ?? true, options.continuous ?? false, {
+      emit: (name, ...args) => this.emit(name, ...args),
+      onStarted: () => {
+        if (this.listenerCount('volume') > 0) {
+          stopMeter = startVolumeMeter((level) => this.emit('volume', { level }));
+        }
+        resolve();
+      },
+      onStartFailed: reject,
+      onNextSegment: () => {
+        detach();
+        schedule(RESTART_DELAY_MS, startSegment);
+      },
+      onClosed: () => {
+        this.running = null;
+        detach();
+        stopMeter?.();
+      },
+    });
+    this.running = {
+      session,
+      endSegment: () => {
+        isStopping = true;
+        endSegment();
+      },
+    };
+    startSegment();
   }
 }
 

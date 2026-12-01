@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -13,14 +14,24 @@ import android.speech.SpeechRecognizer
 private const val START_TIMEOUT_MS = 10_000L
 private const val STOP_TIMEOUT_MS = 5_000L
 
+// Services need a moment between two phrases, or report that they are busy.
+private const val RESTART_DELAY_MS = 150L
+private const val MAX_RESTART_ATTEMPTS = 3
+private const val VOLUME_INTERVAL_MS = 66L
+
 /** Feeds one [SpeechSession] from a [SpeechRecognizer]. Only use it from the main thread. */
 internal class SpeechEngine(
   private val context: Context,
-  private val options: SpeechOptions
+  private val options: SpeechOptions,
+  private val onVolume: (Float) -> Unit
 ) : RecognitionListener {
   private val handler = Handler(Looper.getMainLooper())
   private var recognizer: SpeechRecognizer? = null
   private lateinit var session: SpeechSession
+  private var isEndingSegment = false
+  private var isFirstSegment = true
+  private var restartAttempts = 0
+  private var lastVolumeAt = 0L
 
   fun start(session: SpeechSession) {
     this.session = session
@@ -35,10 +46,15 @@ internal class SpeechEngine(
       )
       return
     }
+    startSegment()
+  }
+
+  private fun startSegment() {
+    isEndingSegment = false
     // The recognition service is another process, which may hang and never answer.
-    handler.postDelayed({
+    schedule(START_TIMEOUT_MS) {
       session.fail(SpeechErrorCode.SERVICE_UNAVAILABLE, "The recognition service did not respond.")
-    }, START_TIMEOUT_MS)
+    }
     try {
       recognizer = createRecognizer().also {
         it.setRecognitionListener(this)
@@ -49,9 +65,23 @@ internal class SpeechEngine(
     }
   }
 
-  fun stop() {
-    handler.postDelayed({ session.finish() }, STOP_TIMEOUT_MS)
-    recognizer?.stopListening()
+  /** Ends the phrase and waits for its final result. */
+  fun endSegment() {
+    val current = recognizer
+    if (current == null) {
+      // Between two phrases there is nothing to wait for.
+      session.finish()
+      return
+    }
+    isEndingSegment = true
+    schedule(STOP_TIMEOUT_MS) { session.finish() }
+    current.stopListening()
+  }
+
+  fun nextSegment() {
+    release()
+    isFirstSegment = false
+    schedule(RESTART_DELAY_MS) { startSegment() }
   }
 
   fun release() {
@@ -62,19 +92,33 @@ internal class SpeechEngine(
     current.destroy()
   }
 
-  override fun onReadyForSpeech(params: Bundle?) = markStarted()
+  override fun onReadyForSpeech(params: Bundle?) = markReady()
 
-  override fun onBeginningOfSpeech() = markStarted()
+  override fun onBeginningOfSpeech() = markReady()
 
   override fun onPartialResults(partialResults: Bundle?) = deliver(partialResults, isFinal = false)
 
   override fun onResults(results: Bundle?) = deliver(results, isFinal = true)
 
   override fun onError(error: Int) {
+    if (recognizer == null) return
+    // Services sometimes are not done with the previous phrase yet.
+    val isTransient = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == 11
+    if (isTransient && !isFirstSegment && !isEndingSegment && restartAttempts < MAX_RESTART_ATTEMPTS) {
+      restartAttempts++
+      nextSegment()
+      return
+    }
     session.fail(toErrorCode(error), describeError(error))
   }
 
-  override fun onRmsChanged(rmsdB: Float) = Unit
+  override fun onRmsChanged(rmsdB: Float) {
+    val now = SystemClock.uptimeMillis()
+    if (recognizer == null || now - lastVolumeAt < VOLUME_INTERVAL_MS) return
+    lastVolumeAt = now
+    // Undocumented, but services report about -2 dB for silence and 10 dB for loud speech.
+    onVolume(((rmsdB + 2) / 12).coerceIn(0f, 1f))
+  }
 
   override fun onBufferReceived(buffer: ByteArray?) = Unit
 
@@ -82,18 +126,29 @@ internal class SpeechEngine(
 
   override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
-  private fun markStarted() {
+  private fun markReady() {
     // Callbacks queued before release() may still arrive.
-    if (!session.isStarting) return
+    if (recognizer == null || isEndingSegment) return
     // Cancels the start timeout, which would otherwise end a healthy session.
     handler.removeCallbacksAndMessages(null)
     session.started()
   }
 
+  private fun schedule(delay: Long, action: () -> Unit) {
+    handler.removeCallbacksAndMessages(null)
+    handler.postDelayed(action, delay)
+  }
+
   private fun deliver(bundle: Bundle?, isFinal: Boolean) {
+    if (recognizer == null) return
     val candidates =
       bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filterNotNull()
-    if (candidates.any { it.isNotBlank() }) markStarted()
+    val hasSpeech = candidates.any { it.isNotBlank() }
+    if (hasSpeech) {
+      restartAttempts = 0
+      markReady()
+      if (!isFinal && !isEndingSegment) schedule(options.silenceMillis) { endSegment() }
+    }
     session.result(candidates.take(options.maxAlternatives.coerceAtLeast(1)), isFinal)
   }
 
@@ -122,7 +177,29 @@ internal class SpeechEngine(
         // Always on: the last hypothesis becomes the result when the service reports none.
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, options.maxAlternatives.coerceAtLeast(1))
+        // Only a hint: many services ignore it, so the engine also keeps its own timer.
+        putExtra(
+          RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+          options.silenceMillis
+        )
         options.locale?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
+        if (options.requiresOnDeviceRecognition) {
+          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          if (options.contextualStrings.isNotEmpty()) {
+            putStringArrayListExtra(
+              RecognizerIntent.EXTRA_BIASING_STRINGS,
+              ArrayList(options.contextualStrings)
+            )
+          }
+          if (options.punctuation) {
+            putExtra(
+              RecognizerIntent.EXTRA_ENABLE_FORMATTING,
+              RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY
+            )
+          }
+        }
       }
 
     // The values are spelled out because some constants are newer than the minimum SDK.

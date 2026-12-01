@@ -15,7 +15,7 @@ enum SpeechErrorCode: String {
 
 enum SpeechEvent {
   case start
-  case result(alternatives: [String], isFinal: Bool)
+  case result(alternatives: [String], isFinal: Bool, segment: Int)
   case error(code: SpeechErrorCode, message: String)
   case end(reason: String)
 }
@@ -24,6 +24,8 @@ struct SpeechSessionDelegate {
   let emit: (SpeechEvent) -> Void
   let onStarted: () -> Void
   let onStartFailed: (SpeechErrorCode, String) -> Void
+  /// Continuous sessions: start recognizing the next phrase.
+  let onNextSegment: () -> Void
   /// Release the recognizer. Called once, before the terminal event is emitted.
   let onClosed: () -> Void
 }
@@ -40,16 +42,19 @@ final class SpeechSession {
   }
 
   private let interimResults: Bool
+  private let continuous: Bool
   private let delegate: SpeechSessionDelegate
   private var state = State.starting
   private var pending: [String]?
+  private var segment = 0
 
   var isEnded: Bool {
     state == .ended
   }
 
-  init(interimResults: Bool, delegate: SpeechSessionDelegate) {
+  init(interimResults: Bool, continuous: Bool, delegate: SpeechSessionDelegate) {
     self.interimResults = interimResults
+    self.continuous = continuous
     self.delegate = delegate
   }
 
@@ -76,17 +81,19 @@ final class SpeechSession {
     if isFinal {
       finish()
     } else if !alternatives.isEmpty && interimResults {
-      delegate.emit(.result(alternatives: alternatives, isFinal: false))
+      delegate.emit(.result(alternatives: alternatives, isFinal: false, segment: segment))
     }
   }
 
-  /// The recognizer is done: promote the last hypothesis, if there is one, to the final result.
+  /// The phrase is over: promote the last hypothesis, if there is one, to the final result.
   func finish() {
     guard !isEnded else {
       return
     }
-    if let pending {
-      close("completed", before: .result(alternatives: pending, isFinal: true))
+    if continuous && state == .listening {
+      nextSegment()
+    } else if let pending {
+      close("completed", before: .result(alternatives: pending, isFinal: true, segment: segment))
     } else if state == .stopping {
       close("completed")
     } else {
@@ -121,6 +128,19 @@ final class SpeechSession {
     } else {
       close("aborted")
     }
+  }
+
+  private func nextSegment() {
+    if let alternatives = pending {
+      pending = nil
+      segment += 1
+      delegate.emit(.result(alternatives: alternatives, isFinal: true, segment: segment - 1))
+      guard state == .listening else {
+        finish()
+        return
+      }
+    }
+    delegate.onNextSegment()
   }
 
   private func failNow(_ code: SpeechErrorCode, _ message: String) {

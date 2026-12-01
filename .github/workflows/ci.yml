@@ -22,12 +22,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm pack --dry-run
-      - run: npm ci && npx tsc --noEmit && npx expo export -p web
+      # The example is type-checked too.
+      - run: npm ci
         working-directory: example
+      - run: npm run check
+      - run: npm pack --dry-run
+      - run: npm ci && npm run playground && npm run build
+        working-directory: website
 
   android:
     runs-on: ubuntu-latest

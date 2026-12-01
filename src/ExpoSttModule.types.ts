@@ -1,12 +1,12 @@
 import type { NativeModule, PermissionResponse } from 'expo';
 
-import type { ExpoSttEvents, SpeechOptions } from './ExpoStt.types';
+import type { SpeechCapabilities, SpeechEvents, SpeechOptions } from './ExpoStt.types';
 
-export declare class ExpoSttNativeModule extends NativeModule<ExpoSttEvents> {
+export declare class ExpoSttNativeModule extends NativeModule<SpeechEvents> {
   start(options: SpeechOptions): Promise<void>;
   stop(): Promise<void>;
   abort(): Promise<void>;
-  isAvailable(): boolean;
+  getCapabilities(locale: string | null): SpeechCapabilities;
   getSupportedLocalesAsync(): Promise<string[]>;
   getPermissionsAsync(): Promise<PermissionResponse>;
   requestPermissionsAsync(): Promise<PermissionResponse>;

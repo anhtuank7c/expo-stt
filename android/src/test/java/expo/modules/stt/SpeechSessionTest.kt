@@ -10,8 +10,9 @@ class SpeechSessionTest {
   private val log = mutableListOf<String>()
   private val started = listOf("resolved", "start")
 
-  private fun session(interimResults: Boolean = true) = SpeechSession(
+  private fun session(interimResults: Boolean = true, continuous: Boolean = false) = SpeechSession(
     interimResults,
+    continuous,
     object : SpeechSessionDelegate {
       override fun emit(event: SpeechEvent) {
         log += when (event) {
@@ -29,6 +30,10 @@ class SpeechSessionTest {
 
       override fun onStartFailed(code: SpeechErrorCode, message: String) {
         log += "rejected:${code.value}"
+      }
+
+      override fun onNextSegment() {
+        log += "next"
       }
 
       override fun onClosed() {
@@ -142,5 +147,35 @@ class SpeechSessionTest {
     session.started()
     assertTrue(session.requestStop())
     assertFalse(session.requestStop())
+  }
+
+  @Test
+  fun `continues with the next phrase`() {
+    val session = session(interimResults = false, continuous = true)
+    session.started()
+    session.result(listOf("a"), true)
+    session.result(listOf("b"), false)
+    assertTrue(session.requestStop())
+    session.finish()
+    assertEquals(
+      started + listOf("result:a:final", "next", "closed", "result:b:final", "end:completed"),
+      log
+    )
+  }
+
+  @Test
+  fun `continues through silence`() {
+    val session = session(continuous = true)
+    session.started()
+    session.fail(SpeechErrorCode.NO_SPEECH, "")
+    assertEquals(started + "next", log)
+  }
+
+  @Test
+  fun `ends a continuous session on an error`() {
+    val session = session(continuous = true)
+    session.started()
+    session.fail(SpeechErrorCode.NETWORK, "")
+    assertEquals(started + listOf("closed", "error:network", "end:error"), log)
   }
 }

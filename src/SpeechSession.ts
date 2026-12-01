@@ -1,27 +1,14 @@
-import type {
-  ExpoSttEvents,
-  SpeechEndReason,
-  SpeechErrorCode,
-  SpeechResultEvent,
-} from './ExpoStt.types';
+import type { SpeechEndReason, SpeechErrorCode, SpeechEvents, SpeechResultEvent } from './ExpoStt.types';
+import { SpeechError } from './SpeechError';
 
-export class SpeechError extends Error {
-  constructor(
-    readonly code: SpeechErrorCode,
-    message: string
-  ) {
-    super(message);
-    this.name = 'SpeechError';
-  }
-}
+type SessionEvents = Omit<SpeechEvents, 'volume'>;
 
 export type SpeechSessionDelegate = {
-  emit<Name extends keyof ExpoSttEvents>(
-    name: Name,
-    ...args: Parameters<ExpoSttEvents[Name]>
-  ): void;
+  emit<Name extends keyof SessionEvents>(name: Name, ...args: Parameters<SessionEvents[Name]>): void;
   onStarted(): void;
   onStartFailed(error: SpeechError): void;
+  /** Continuous sessions: start recognizing the next phrase. */
+  onNextSegment(): void;
   /** Release the recognizer. Called once, before the terminal event is emitted. */
   onClosed(): void;
 };
@@ -35,13 +22,15 @@ export type SpeechSessionDelegate = {
 export class SpeechSession {
   private state: 'starting' | 'listening' | 'stopping' | 'ended' = 'starting';
   private pending: string[] | null = null;
+  private segment = 0;
 
   constructor(
     private readonly interimResults: boolean,
-    private readonly delegate: SpeechSessionDelegate
+    private readonly continuous: boolean,
+    private readonly delegate: SpeechSessionDelegate,
   ) {}
 
-  get isEnded() {
+  get isEnded(): boolean {
     return this.state === 'ended';
   }
 
@@ -64,16 +53,18 @@ export class SpeechSession {
     if (isFinal) {
       this.finish();
     } else if (alternatives.length > 0 && this.interimResults) {
-      this.delegate.emit('result', toResult(alternatives, false));
+      this.delegate.emit('result', this.toResult(alternatives, false));
     }
   }
 
-  /** The recognizer is done: promote the last hypothesis, if there is one, to the final result. */
+  /** The phrase is over: promote the last hypothesis, if there is one, to the final result. */
   finish() {
     if (this.isEnded) return;
-    if (this.pending) {
-      const alternatives = this.pending;
-      this.close('completed', () => this.delegate.emit('result', toResult(alternatives, true)));
+    if (this.continuous && this.state === 'listening') {
+      this.nextSegment();
+    } else if (this.pending) {
+      const result = this.toResult(this.pending, true);
+      this.close('completed', () => this.delegate.emit('result', result));
     } else if (this.state === 'stopping') {
       this.close('completed');
     } else {
@@ -108,6 +99,21 @@ export class SpeechSession {
     }
   }
 
+  private nextSegment() {
+    if (this.pending) {
+      const result = this.toResult(this.pending, true);
+      this.pending = null;
+      this.segment++;
+      this.delegate.emit('result', result);
+      // A listener may have stopped or aborted the session from the `result` event.
+      if (this.state !== 'listening') {
+        this.finish();
+        return;
+      }
+    }
+    this.delegate.onNextSegment();
+  }
+
   private failNow(code: SpeechErrorCode, message: string) {
     if (this.state === 'starting') {
       this.state = 'ended';
@@ -125,8 +131,8 @@ export class SpeechSession {
     beforeEnd?.();
     this.delegate.emit('end', { reason });
   }
-}
 
-function toResult(alternatives: string[], isFinal: boolean): SpeechResultEvent {
-  return { transcript: alternatives[0], alternatives, isFinal };
+  private toResult(alternatives: string[], isFinal: boolean): SpeechResultEvent {
+    return { transcript: alternatives[0], alternatives, isFinal, segment: this.segment };
+  }
 }

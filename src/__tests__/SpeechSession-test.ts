@@ -1,8 +1,8 @@
 import { SpeechSession } from '../SpeechSession';
 
-function setup(interimResults = true) {
+function setup(interimResults = true, continuous = false) {
   const log: string[] = [];
-  const session = new SpeechSession(interimResults, {
+  const session = new SpeechSession(interimResults, continuous, {
     emit: (name, ...args) => {
       const event = (args[0] ?? {}) as any;
       const details = {
@@ -15,6 +15,7 @@ function setup(interimResults = true) {
     },
     onStarted: () => log.push('resolved'),
     onStartFailed: (error) => log.push(`rejected:${error.code}`),
+    onNextSegment: () => log.push('next'),
     onClosed: () => log.push('closed'),
   });
   return { session, log };
@@ -29,13 +30,7 @@ describe(SpeechSession, () => {
     session.started();
     session.result(['a'], false);
     session.result(['a b'], true);
-    expect(log).toEqual([
-      ...STARTED,
-      'result:a:interim',
-      'closed',
-      'result:a b:final',
-      'end:completed',
-    ]);
+    expect(log).toEqual([...STARTED, 'result:a:interim', 'closed', 'result:a b:final', 'end:completed']);
   });
 
   it('hides interim results but still promotes them', () => {
@@ -122,5 +117,29 @@ describe(SpeechSession, () => {
     session.started();
     expect(session.requestStop()).toBe(true);
     expect(session.requestStop()).toBe(false);
+  });
+
+  it('continues with the next phrase', () => {
+    const { session, log } = setup(false, true);
+    session.started();
+    session.result(['a'], true);
+    session.result(['b'], false);
+    expect(session.requestStop()).toBe(true);
+    session.finish();
+    expect(log).toEqual([...STARTED, 'result:a:final', 'next', 'closed', 'result:b:final', 'end:completed']);
+  });
+
+  it('continues through silence', () => {
+    const { session, log } = setup(false, true);
+    session.started();
+    session.fail('no-speech', '');
+    expect(log).toEqual([...STARTED, 'next']);
+  });
+
+  it('ends a continuous session on an error', () => {
+    const { session, log } = setup(false, true);
+    session.started();
+    session.fail('network', '');
+    expect(log).toEqual([...STARTED, 'closed', 'error:network', 'end:error']);
   });
 });

@@ -3,15 +3,19 @@ import Speech
 
 /// Feeds one `SpeechSession` from the microphone. Only use it from the main queue.
 final class SpeechEngine {
-  // iOS keeps listening forever. Android and browsers end the utterance themselves, so we do too.
+  // iOS keeps listening forever. Android and browsers give up on silence, so we do too.
   private static let noSpeechTimeout: TimeInterval = 8
-  private static let endOfSpeechTimeout: TimeInterval = 2
   private static let stopTimeout: TimeInterval = 5
+  // A recognizer that fails at once would otherwise restart in a busy loop.
+  private static let restartDelay: TimeInterval = 0.15
 
   private let options: SpeechOptions
+  private let onVolume: (Float) -> Void
   private let audioSession = AudioSessionManager()
   private let audioEngine = AVAudioEngine()
+  private let sink = AudioSink()
   private var isTapInstalled = false
+  private var isEndingSegment = false
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var task: SFSpeechRecognitionTask?
   // The task does not keep its recognizer alive.
@@ -20,8 +24,9 @@ final class SpeechEngine {
   private var timer: Timer?
   private weak var session: SpeechSession?
 
-  init(options: SpeechOptions) {
+  init(options: SpeechOptions, onVolume: @escaping (Float) -> Void) {
     self.options = options
+    self.onVolume = onVolume
   }
 
   func start(_ session: SpeechSession) {
@@ -45,39 +50,34 @@ final class SpeechEngine {
     }
     self.recognizer = recognizer
 
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    // Always on: silence detection relies on it.
-    request.shouldReportPartialResults = true
-    request.requiresOnDeviceRecognition = options.requiresOnDeviceRecognition
-    request.taskHint = .dictation
-    self.request = request
-
     do {
       try audioSession.activate()
       observeAudio()
-      try startRecording(into: request)
+      try startRecording()
     } catch {
       session.fail(.audioCapture, error.localizedDescription)
       return
     }
-
-    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-      DispatchQueue.main.async {
-        self?.handle(result, error)
-      }
-    }
-    schedule(after: Self.noSpeechTimeout) { [weak self] in
-      self?.endUtterance()
-    }
+    startSegment()
     session.started()
   }
 
-  /// Stops recording and waits for the recognizer to deliver its final result.
+  /// The user is done: stops recording and waits for the final result.
   func stop() {
     stopRecording()
-    request?.endAudio()
-    schedule(after: Self.stopTimeout) { [weak self] in
-      self?.session?.finish()
+    guard request != nil else {
+      // Between two phrases there is nothing to wait for.
+      session?.finish()
+      return
+    }
+    endSegment()
+  }
+
+  /// Keeps the microphone open, so that the next phrase is not cut off.
+  func nextSegment() {
+    endTask()
+    schedule(after: Self.restartDelay) { [weak self] in
+      self?.startSegment()
     }
   }
 
@@ -87,25 +87,31 @@ final class SpeechEngine {
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
     stopRecording()
-    task?.cancel()
-    task = nil
-    request = nil
+    endTask()
     recognizer = nil
     audioSession.restore()
   }
 
   // MARK: - Recording
 
-  private func startRecording(into request: SFSpeechAudioBufferRecognitionRequest) throws {
+  private func startRecording() throws {
     let input = audioEngine.inputNode
     let format = input.outputFormat(forBus: 0)
     // installTap raises an Objective-C exception, which Swift cannot catch, on such a format.
     guard format.sampleRate > 0, format.channelCount > 0 else {
       throw MicrophoneUnavailableError()
     }
-    // Captures the request itself: this block runs on an audio thread.
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-      request.append(buffer)
+    // Runs on an audio thread: touches nothing but the sink.
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [sink, weak self] buffer, _ in
+      sink.append(buffer)
+      if let level = sink.measure(buffer) {
+        DispatchQueue.main.async {
+          guard let self, self.isTapInstalled else {
+            return
+          }
+          self.onVolume(level)
+        }
+      }
     }
     isTapInstalled = true
     audioEngine.prepare()
@@ -151,6 +157,52 @@ final class SpeechEngine {
 
   // MARK: - Recognition
 
+  private func startSegment() {
+    guard let recognizer else {
+      return
+    }
+    let request = SFSpeechAudioBufferRecognitionRequest()
+    // Always on: silence detection relies on it.
+    request.shouldReportPartialResults = true
+    request.requiresOnDeviceRecognition = options.requiresOnDeviceRecognition
+    request.contextualStrings = options.contextualStrings
+    request.addsPunctuation = options.punctuation
+    request.taskHint = .dictation
+    self.request = request
+    isEndingSegment = false
+    sink.request = request
+
+    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+      DispatchQueue.main.async {
+        // Ignore what is left of previous phrases.
+        guard let self, self.request === request else {
+          return
+        }
+        self.handle(result, error)
+      }
+    }
+    schedule(after: Self.noSpeechTimeout) { [weak self] in
+      self?.endSegment()
+    }
+  }
+
+  /// Waits for the final result of the phrase.
+  private func endSegment() {
+    isEndingSegment = true
+    sink.request = nil
+    request?.endAudio()
+    schedule(after: Self.stopTimeout) { [weak self] in
+      self?.session?.finish()
+    }
+  }
+
+  private func endTask() {
+    sink.request = nil
+    task?.cancel()
+    task = nil
+    request = nil
+  }
+
   private func handle(_ result: SFSpeechRecognitionResult?, _ error: Error?) {
     guard let session, !session.isEnded else {
       return
@@ -159,21 +211,20 @@ final class SpeechEngine {
       let alternatives = result.transcriptions
         .prefix(max(1, options.maxAlternatives))
         .map(\.formattedString)
-      session.result(alternatives, isFinal: result.isFinal)
-      if !session.isEnded && isTapInstalled && alternatives.contains(where: { !$0.isEmpty }) {
-        schedule(after: Self.endOfSpeechTimeout) { [weak self] in
-          self?.endUtterance()
+      let hasSpeech = alternatives.contains { !$0.isEmpty }
+      if hasSpeech && !result.isFinal && !isEndingSegment {
+        schedule(after: max(0, options.silenceTimeout / 1000)) { [weak self] in
+          self?.endSegment()
         }
+      }
+      session.result(alternatives, isFinal: result.isFinal)
+      if result.isFinal {
+        return
       }
     }
     if let error, !session.isEnded {
       session.fail(Self.errorCode(for: error as NSError), error.localizedDescription)
     }
-  }
-
-  /// The user stopped talking. Unlike `requestStop()`, silence still counts as `no-speech`.
-  private func endUtterance() {
-    stop()
   }
 
   private static func errorCode(for error: NSError) -> SpeechErrorCode {
@@ -202,6 +253,46 @@ final class SpeechEngine {
     // The common modes keep it firing while the user scrolls.
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
+  }
+}
+
+/// Hands audio from the audio thread to the request of the current phrase.
+private final class AudioSink {
+  private static let volumeInterval: TimeInterval = 0.066
+
+  private let lock = NSLock()
+  private var current: SFSpeechAudioBufferRecognitionRequest?
+  // Only touched on the audio thread.
+  private var lastVolumeAt: TimeInterval = 0
+
+  var request: SFSpeechAudioBufferRecognitionRequest? {
+    get { lock.withLock { current } }
+    set { lock.withLock { current = newValue } }
+  }
+
+  func append(_ buffer: AVAudioPCMBuffer) {
+    request?.append(buffer)
+  }
+
+  /// Loudness from 0 to 1, or nil when it is too early for another measurement.
+  func measure(_ buffer: AVAudioPCMBuffer) -> Float? {
+    let now = ProcessInfo.processInfo.systemUptime
+    guard
+      now - lastVolumeAt >= Self.volumeInterval,
+      buffer.frameLength > 0,
+      let samples = buffer.floatChannelData?[0]
+    else {
+      return nil
+    }
+    lastVolumeAt = now
+    var sum: Float = 0
+    for index in 0..<Int(buffer.frameLength) {
+      sum += samples[index] * samples[index]
+    }
+    let rms = (sum / Float(buffer.frameLength)).squareRoot()
+    // -50 dB and quieter is silence.
+    let decibels = 20 * log10(max(rms, 1e-9))
+    return min(1, max(0, (decibels + 50) / 50))
   }
 }
 

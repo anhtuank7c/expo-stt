@@ -1,0 +1,91 @@
+---
+/**
+ * A live demo: one app of example/scenes, running in a phone frame (the web build of the example,
+ * served next to the site under /playground). The slot goes on the right ("How it works").
+ */
+interface Props {
+  /** Id of the scene. Empty for the list of all of them. */
+  scene?: string;
+}
+const { scene } = Astro.props;
+const vi = Astro.currentLocale === 'vi';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const query = new URLSearchParams({ ...(scene ? { scene } : {}), ...(vi ? { lang: 'vi' } : {}) });
+const src = `${base}/playground/?${query}`;
+const hint = vi ? 'Demo chạy thật, cần micro.' : 'Live demo, needs a microphone.';
+---
+
+
+<div class="demo">
+  <figure class="phone-wrap not-content">
+    <div class="phone">
+      <div class="screen">
+        <iframe src={src} title={hint} loading="lazy" allow="microphone; on-device-speech-recognition"></iframe>
+      </div>
+    </div>
+    <figcaption>
+      {hint}
+      <a href={src} target="_blank" rel="noopener">{vi ? 'Mở toàn màn hình ↗' : 'Open full screen ↗'}</a>
+    </figcaption>
+  </figure>
+  <div class="side"><slot /></div>
+</div>
+
+<style>
+  .demo {
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+    margin: 1.5rem 0;
+    flex-wrap: wrap;
+  }
+  .phone-wrap {
+    margin: 0;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  /* The screen is a 390 × 844 device scaled to fit. */
+  .phone {
+    --scale: 0.74;
+    width: calc(390px * var(--scale) + 20px);
+    height: calc(844px * var(--scale) + 20px);
+    padding: 10px;
+    border-radius: 46px;
+    background: #111;
+    box-shadow:
+      0 0 0 2px #2a2a2e,
+      0 24px 48px -12px rgb(0 0 0 / 0.45);
+  }
+  .screen {
+    width: calc(390px * var(--scale));
+    height: calc(844px * var(--scale));
+    border-radius: 36px;
+    overflow: hidden;
+    background: #f2f2f7;
+  }
+  iframe {
+    width: 390px;
+    height: 844px;
+    border: 0;
+    transform: scale(var(--scale));
+    transform-origin: 0 0;
+  }
+  figcaption {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+    display: flex;
+    gap: 0.75rem;
+  }
+  .side {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  @media (max-width: 30rem) {
+    .phone {
+      --scale: 0.66;
+    }
+  }
+</style>

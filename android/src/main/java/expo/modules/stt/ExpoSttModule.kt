@@ -33,22 +33,31 @@ class ExpoSttModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ExpoStt")
 
-    Events("start", "result", "error", "end")
+    Events("start", "result", "volume", "error", "end")
 
     AsyncFunction("start") { options: SpeechOptions, promise: Promise ->
       start(options, promise)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction<Unit>("stop") {
-      running?.let { if (it.session.requestStop()) it.engine.stop() }
+      running?.let { if (it.session.requestStop()) it.engine.endSegment() }
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction<Unit>("abort") {
       running?.session?.abort()
     }.runOnQueue(Queues.MAIN)
 
-    Function("isAvailable") {
-      SpeechRecognizer.isRecognitionAvailable(context)
+    Function("getCapabilities") { _: String? ->
+      val hasTextOptions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+      mapOf(
+        "recognition" to SpeechRecognizer.isRecognitionAvailable(context),
+        "onDevice" to (
+          Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+          ),
+        "contextualStrings" to hasTextOptions,
+        "punctuation" to hasTextOptions
+      )
     }
 
     AsyncFunction("getSupportedLocalesAsync") { promise: Promise ->
@@ -113,9 +122,10 @@ class ExpoSttModule : Module() {
       return
     }
 
-    val engine = SpeechEngine(context, options)
+    val engine = SpeechEngine(context, options) { sendEvent("volume", mapOf("level" to it)) }
     val session = SpeechSession(
       options.interimResults,
+      options.continuous,
       object : SpeechSessionDelegate {
         override fun emit(event: SpeechEvent) = send(event)
 
@@ -123,6 +133,8 @@ class ExpoSttModule : Module() {
 
         override fun onStartFailed(code: SpeechErrorCode, message: String) =
           promise.reject(code.value, message, null)
+
+        override fun onNextSegment() = engine.nextSegment()
 
         override fun onClosed() {
           engine.release()
@@ -141,7 +153,8 @@ class ExpoSttModule : Module() {
       mapOf(
         "transcript" to event.alternatives.first(),
         "alternatives" to event.alternatives,
-        "isFinal" to event.isFinal
+        "isFinal" to event.isFinal,
+        "segment" to event.segment
       )
     )
     is SpeechEvent.Error -> sendEvent(

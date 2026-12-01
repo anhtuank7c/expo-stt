@@ -2,19 +2,24 @@
 
 ## 1.0.0-rc.0
 
-A rewrite for Expo SDK 58. See "Migrating from 0.x" in the README.
+A rewrite for Expo SDK 58.
 
 ### Breaking changes
 
-- New API: `start`, `stop`, `abort`, `addListener` and permission functions. The 0.x functions are gone.
+- New API. See [Migrating from 0.x](https://anhtuank7c.github.io/expo-stt/reference/migration/).
 - Android uses `SpeechRecognizer` instead of Google's dialog and needs the microphone permission.
 - Requires Expo SDK 58.
 
 ### Added
 
 - Web support.
-- `locale`, `interimResults`, `maxAlternatives` and `requiresOnDeviceRecognition` options.
-- `useSpeechRecognition` and `usePermissions` hooks.
+- `listen()`: one phrase, one `await`.
+- `useHoldToTalk`: hold a button to talk, release to send, slide to cancel.
+- `useSpeechRecognition`, `useSpeechVolume` and `useSpeechPermissions` hooks.
+- Options: `locale`, `continuous`, `interimResults`, `maxAlternatives`, `silenceTimeout`,
+  `contextualStrings`, `punctuation` and `requiresOnDeviceRecognition`.
+- `start()` asks for permission.
+- `getCapabilities()` and `getSupportedLocalesAsync()`.
 - Error codes shared by all platforms.
 - Interim results, `stop` and `abort` on Android.
 

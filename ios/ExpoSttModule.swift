@@ -3,8 +3,12 @@ import Speech
 
 struct SpeechOptions: Record {
   @Field var locale: String?
+  @Field var continuous: Bool = false
   @Field var interimResults: Bool = true
   @Field var maxAlternatives: Int = 1
+  @Field var silenceTimeout: Double = 2000
+  @Field var contextualStrings: [String] = []
+  @Field var punctuation: Bool = true
   @Field var requiresOnDeviceRecognition: Bool = false
 }
 
@@ -16,7 +20,7 @@ public class ExpoSttModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ExpoStt")
 
-    Events("start", "result", "error", "end")
+    Events("start", "result", "volume", "error", "end")
 
     OnCreate {
       self.appContext?.permissions?.register([SpeechPermissionRequester()])
@@ -52,8 +56,14 @@ public class ExpoSttModule: Module {
       self.session?.abort()
     }.runOnQueue(.main)
 
-    Function("isAvailable") { () -> Bool in
-      return SFSpeechRecognizer()?.isAvailable ?? false
+    Function("getCapabilities") { (locale: String?) -> [String: Bool] in
+      let recognizer = SFSpeechRecognizer(locale: locale.map(Locale.init(identifier:)) ?? Locale.current)
+      return [
+        "recognition": recognizer?.isAvailable ?? false,
+        "onDevice": recognizer?.supportsOnDeviceRecognition ?? false,
+        "contextualStrings": true,
+        "punctuation": true
+      ]
     }
 
     AsyncFunction("getSupportedLocalesAsync") { () -> [String] in
@@ -99,9 +109,12 @@ public class ExpoSttModule: Module {
       return
     }
 
-    let engine = SpeechEngine(options: options)
+    let engine = SpeechEngine(options: options) { [weak self] level in
+      self?.sendEvent("volume", ["level": level])
+    }
     let session = SpeechSession(
       interimResults: options.interimResults,
+      continuous: options.continuous,
       delegate: SpeechSessionDelegate(
         emit: { [weak self] event in
           self?.send(event)
@@ -111,6 +124,9 @@ public class ExpoSttModule: Module {
         },
         onStartFailed: { code, message in
           promise.reject(code.rawValue, message)
+        },
+        onNextSegment: { [weak engine] in
+          engine?.nextSegment()
         },
         onClosed: { [weak self] in
           engine.release()
@@ -128,11 +144,12 @@ public class ExpoSttModule: Module {
     switch event {
     case .start:
       sendEvent("start")
-    case .result(let alternatives, let isFinal):
+    case .result(let alternatives, let isFinal, let segment):
       sendEvent("result", [
         "transcript": alternatives[0],
         "alternatives": alternatives,
-        "isFinal": isFinal
+        "isFinal": isFinal,
+        "segment": segment
       ])
     case .error(let code, let message):
       sendEvent("error", ["code": code.rawValue, "message": message])

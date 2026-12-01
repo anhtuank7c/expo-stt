@@ -15,7 +15,7 @@ internal enum class SpeechErrorCode(val value: String) {
 
 internal sealed interface SpeechEvent {
   data object Start : SpeechEvent
-  data class Result(val alternatives: List<String>, val isFinal: Boolean) : SpeechEvent
+  data class Result(val alternatives: List<String>, val isFinal: Boolean, val segment: Int) : SpeechEvent
   data class Error(val code: SpeechErrorCode, val message: String) : SpeechEvent
   data class End(val reason: String) : SpeechEvent
 }
@@ -24,6 +24,9 @@ internal interface SpeechSessionDelegate {
   fun emit(event: SpeechEvent)
   fun onStarted()
   fun onStartFailed(code: SpeechErrorCode, message: String)
+
+  /** Continuous sessions: start recognizing the next phrase. */
+  fun onNextSegment()
 
   /** Release the recognizer. Called once, before the terminal event is emitted. */
   fun onClosed()
@@ -37,12 +40,14 @@ internal interface SpeechSessionDelegate {
  */
 internal class SpeechSession(
   private val interimResults: Boolean,
+  private val continuous: Boolean,
   private val delegate: SpeechSessionDelegate
 ) {
   private enum class State { STARTING, LISTENING, STOPPING, ENDED }
 
   private var state = State.STARTING
   private var pending: List<String>? = null
+  private var segment = 0
 
   val isStarting get() = state == State.STARTING
   val isEnded get() = state == State.ENDED
@@ -64,16 +69,18 @@ internal class SpeechSession(
     if (isFinal) {
       finish()
     } else if (alternatives.isNotEmpty() && interimResults) {
-      delegate.emit(SpeechEvent.Result(alternatives, isFinal = false))
+      delegate.emit(SpeechEvent.Result(alternatives, isFinal = false, segment))
     }
   }
 
-  /** The recognizer is done: promote the last hypothesis, if there is one, to the final result. */
+  /** The phrase is over: promote the last hypothesis, if there is one, to the final result. */
   fun finish() {
     if (isEnded) return
     val alternatives = pending
-    if (alternatives != null) {
-      close("completed", SpeechEvent.Result(alternatives, isFinal = true))
+    if (continuous && state == State.LISTENING) {
+      nextSegment()
+    } else if (alternatives != null) {
+      close("completed", SpeechEvent.Result(alternatives, isFinal = true, segment))
     } else if (state == State.STOPPING) {
       close("completed")
     } else {
@@ -102,6 +109,18 @@ internal class SpeechSession(
     } else {
       close("aborted")
     }
+  }
+
+  private fun nextSegment() {
+    pending?.let {
+      pending = null
+      delegate.emit(SpeechEvent.Result(it, isFinal = true, segment++))
+      if (state != State.LISTENING) {
+        finish()
+        return
+      }
+    }
+    delegate.onNextSegment()
   }
 
   private fun failNow(code: SpeechErrorCode, message: String) {

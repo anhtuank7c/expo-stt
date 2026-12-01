@@ -11,12 +11,7 @@ export type Props = {
 
 type InfoPlist = Record<string, any>;
 
-function setUsage(
-  infoPlist: InfoPlist,
-  key: string,
-  value: string | false | undefined,
-  fallback: string
-) {
+function setUsage(infoPlist: InfoPlist, key: string, value: string | false | undefined, fallback: string) {
   if (value === false) {
     delete infoPlist[key];
   } else {
@@ -29,13 +24,13 @@ export function setSpeechRecognitionInfoPlist(infoPlist: InfoPlist, props: Props
     infoPlist,
     'NSMicrophoneUsageDescription',
     props.microphonePermission,
-    'Allow $(PRODUCT_NAME) to access your microphone'
+    'Allow $(PRODUCT_NAME) to access your microphone',
   );
   setUsage(
     infoPlist,
     'NSSpeechRecognitionUsageDescription',
     props.speechRecognitionPermission,
-    'Allow $(PRODUCT_NAME) to use speech recognition'
+    'Allow $(PRODUCT_NAME) to use speech recognition',
   );
   return infoPlist;
 }

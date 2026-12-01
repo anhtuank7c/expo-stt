@@ -1,0 +1,200 @@
+---
+title: "API"
+description: "Mọi hàm, tuỳ chọn, event và lỗi."
+---
+
+## Hàm
+
+### listen
+
+```ts
+listen(options?: ListenOptions): Promise<{ transcript: string; alternatives: string[] }>
+```
+
+Nghe một câu. Trả kết quả khi người dùng nói xong, hoặc transcript rỗng nếu gọi `stop()` khi chưa nói gì. Lỗi được reject bằng [`SpeechError`](#speecherror). Nhận các [tuỳ chọn](#options) bên dưới, trừ `continuous` và `interimResults`, cùng với:
+
+#### onInterim
+
+`(transcript: string) => void`. Được gọi trong lúc người dùng nói.
+
+#### signal
+
+`AbortSignal`. Huỷ phiên, promise reject với `aborted`.
+
+### useSpeechRecognition
+
+```ts
+const speech = useSpeechRecognition(options?);
+```
+
+Điều khiển phiên từ component. Bỏ qua phiên do nơi khác mở, và tự huỷ phiên của mình khi component unmount. Nhận các [tuỳ chọn](#options) bên dưới và ba callback.
+
+| Trả về | |
+| --- | --- |
+| `status` | `idle`, `starting`, `listening`, `stopping` |
+| `isActive` | `status` khác `idle` |
+| `transcript` | Phần đã chốt và phần đang nói: nội dung để hiển thị |
+| `finalTranscript` | Không thay đổi nữa |
+| `interimTranscript` | Câu đang nói |
+| `error` | `SpeechError \| null` |
+| `start(options?)` | Xoá transcript rồi bắt đầu. Trả về có đang nghe hay không, không bao giờ reject |
+| `stop()` | Giữ lại điều đã nói |
+| `abort()` | Bỏ câu đang nói |
+| `toggle()` | Bắt đầu hoặc dừng |
+| `reset()` | Xoá transcript và lỗi |
+
+#### onResult
+
+`({ transcript, alternatives }) => void`. Một câu đã chốt.
+
+#### onError
+
+`(error: SpeechError) => void`
+
+#### onEnd
+
+`(reason: 'completed' | 'aborted' | 'error') => void`. Không được gọi khi `start()` thất bại.
+
+### useHoldToTalk
+
+```tsx
+const talk = useHoldToTalk({ onSend: (transcript) => send(transcript) });
+
+<View {...talk.holdProps}>
+  <Text>{talk.isCancelling ? '🗑' : talk.isHolding ? '…' : '🎙'}</Text>
+</View>
+```
+
+Giữ nút để nói, thả để gửi, trượt ra để huỷ. Hook lo cử chỉ và phiên nghe, không áp đặt giao diện. Nhận các [tuỳ chọn](#options) bên dưới, trừ `continuous`, cùng với:
+
+#### onSend
+
+`(transcript: string) => void`. Đã thả tay: đây là điều đã nói. Không bao giờ rỗng.
+
+#### onCancel
+
+`(reason) => void`. Đã thả tay và không có gì để gửi. Không được gọi khi có lỗi: xem `onError`.
+
+| reason | |
+| --- | --- |
+| `cancelled` | Đã trượt ra, hoặc hệ thống giành mất cử chỉ |
+| `too-short` | Thả trước `minDuration` |
+| `not-ready` | Thả trước khi micro mở, ví dụ để trả lời hộp thoại quyền |
+| `empty` | Không nói gì |
+
+#### cancelDirection
+
+`'left' | 'right' | 'up' | 'none'`, mặc định `'left'`. Hướng trượt để huỷ.
+
+| Tuỳ chọn | Mặc định | |
+| --- | --- | --- |
+| `cancelDistance` | `90` | Trượt bao xa thì huỷ |
+| `minDuration` | `300` | Nhấn ngắn hơn bị coi là lỡ tay, tính bằng mili giây |
+| `maxDuration` | `60000` | Tự gửi sau khoảng thời gian này |
+| `releaseDelay` | `250` | Nghe thêm chừng này sau khi thả, để không mất chữ cuối |
+| `disabled` | `false` | Bỏ qua nút, và thả nút nếu đang giữ |
+
+Trả về `holdProps`, `isHolding`, `isCancelling` và `cancel()`, cùng các giá trị của `useSpeechRecognition`: `status`, `isActive`, `transcript`, `finalTranscript`, `interimTranscript` và `error`.
+
+### useSpeechVolume
+
+```ts
+const level = useSpeechVolume(); // 0 … 1
+```
+
+Render khoảng 15 lần mỗi giây khi đang nghe: hãy dùng trong một component nhỏ riêng.
+
+### start
+
+`start(options?): Promise<void>`. Xin quyền nếu cần, hoàn thành khi micro đã mở. Reject bằng `SpeechError`.
+
+### stop
+
+Dừng nghe và trả kết quả cuối. Không làm gì nếu không có phiên.
+
+### abort
+
+Dừng nghe và bỏ kết quả. Không làm gì nếu không có phiên.
+
+### addListener
+
+`addListener(name, listener): { remove(): void }`. Nghe [event](#events) của mọi phiên.
+
+### getCapabilities
+
+`getCapabilities(locale?)`. Trả về `recognition`, `onDevice`, `contextualStrings` và `punctuation`: những gì có thể dùng.
+
+### getSupportedLocalesAsync
+
+Các ngôn ngữ bộ nhận dạng hỗ trợ. Rỗng khi nền tảng không cho biết.
+
+### useSpeechPermissions
+
+Hook quyền, cùng `getPermissionsAsync()` và `requestPermissionsAsync()`. `start()` và `listen()` đã tự xin: chỉ dùng khi muốn xin sớm hơn hoặc giải thích lý do.
+
+<h2 id="options">Tuỳ chọn</h2>
+
+### locale
+
+`string`. Mã BCP-47 như `vi-VN`. Mặc định theo thiết bị.
+
+### continuous
+
+`boolean`, mặc định `false`. Nghe tiếp sau mỗi câu, tới khi gọi `stop()` hoặc `abort()`.
+
+### interimResults
+
+`boolean`, mặc định `true`. Phát kết quả ngay khi đang nói.
+
+### maxAlternatives
+
+`number`, mặc định `1`. Số phương án tối đa trong `alternatives`.
+
+### silenceTimeout
+
+`number`, mặc định `2000`. Khoảng lặng dài nhất trong một câu, tính bằng mili giây. Bộ nhận dạng có thể kết thúc sớm hơn.
+
+### contextualStrings
+
+`string[]`. Các từ được ưu tiên, như tên riêng và thuật ngữ. iOS, Android 13+.
+
+### punctuation
+
+`boolean`, mặc định `true`. Thêm dấu câu. iOS, Android 13+.
+
+### requiresOnDeviceRecognition
+
+`boolean`, mặc định `false`. Không bao giờ gửi âm thanh lên server. Reject nếu không thể.
+
+
+<h2 id="events">Event</h2>
+
+| Event | Dữ liệu |
+| --- | --- |
+| `start` | |
+| `result` | `{ transcript, alternatives, isFinal, segment }` |
+| `volume` | `{ level }` |
+| `error` | `{ code, message }` |
+| `end` | `{ reason }` |
+
+- Phiên đã phát `start` sẽ phát đúng một `end`. `error` đứng ngay trước nó.
+- Phiên lỗi sớm hơn không phát event nào: promise sẽ reject.
+- Đưa app xuống nền sẽ kết thúc phiên trên iOS và Android, với `interrupted`.
+- Chỉ có một micro nên mỗi lúc một phiên. Phiên thứ hai bị reject với `busy`.
+
+## SpeechError
+
+Có `code` và `message`. `SpeechError.from(error)` bọc bất cứ thứ gì mà `catch` nhận được.
+
+| code | Ý nghĩa |
+| --- | --- |
+| `not-allowed` | Thiếu quyền |
+| `language-not-supported` | Không hỗ trợ ngôn ngữ, hoặc chưa tải model |
+| `no-speech` | Không nghe thấy gì |
+| `network` | Bộ nhận dạng cần mạng |
+| `audio-capture` | Lỗi micro |
+| `busy` | Đang có phiên khác |
+| `interrupted` | Có cuộc gọi, hoặc app xuống nền |
+| `service-unavailable` | Không có bộ nhận dạng dùng được |
+| `aborted` | Bạn đã huỷ |
+| `unknown` | Trường hợp khác |

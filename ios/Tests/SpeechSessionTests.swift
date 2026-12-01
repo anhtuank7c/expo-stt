@@ -7,15 +7,16 @@ final class SpeechSessionTests: XCTestCase {
   private var log: [String] = []
   private let started = ["resolved", "start"]
 
-  private func makeSession(interimResults: Bool = true) -> SpeechSession {
+  private func makeSession(interimResults: Bool = true, continuous: Bool = false) -> SpeechSession {
     SpeechSession(
       interimResults: interimResults,
+      continuous: continuous,
       delegate: SpeechSessionDelegate(
         emit: { event in
           switch event {
           case .start:
             self.log.append("start")
-          case .result(let alternatives, let isFinal):
+          case .result(let alternatives, let isFinal, _):
             self.log.append("result:\(alternatives[0]):\(isFinal ? "final" : "interim")")
           case .error(let code, _):
             self.log.append("error:\(code.rawValue)")
@@ -25,6 +26,7 @@ final class SpeechSessionTests: XCTestCase {
         },
         onStarted: { self.log.append("resolved") },
         onStartFailed: { code, _ in self.log.append("rejected:\(code.rawValue)") },
+        onNextSegment: { self.log.append("next") },
         onClosed: { self.log.append("closed") }
       )
     )
@@ -127,5 +129,32 @@ final class SpeechSessionTests: XCTestCase {
     session.started()
     XCTAssertTrue(session.requestStop())
     XCTAssertFalse(session.requestStop())
+  }
+
+  func testContinuesWithNextPhrase() {
+    let session = makeSession(interimResults: false, continuous: true)
+    session.started()
+    session.result(["a"], isFinal: true)
+    session.result(["b"], isFinal: false)
+    XCTAssertTrue(session.requestStop())
+    session.finish()
+    XCTAssertEqual(
+      log,
+      started + ["result:a:final", "next", "closed", "result:b:final", "end:completed"]
+    )
+  }
+
+  func testContinuesThroughSilence() {
+    let session = makeSession(continuous: true)
+    session.started()
+    session.fail(.noSpeech, "")
+    XCTAssertEqual(log, started + ["next"])
+  }
+
+  func testEndsContinuousSessionOnError() {
+    let session = makeSession(continuous: true)
+    session.started()
+    session.fail(.network, "")
+    XCTAssertEqual(log, started + ["closed", "error:network", "end:error"])
   }
 }

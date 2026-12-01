@@ -1,164 +1,74 @@
 # expo-stt
 
-Speech-to-text for Expo, with one small API that behaves the same on iOS, Android and web.
+**English** | [Tiếng Việt](README.vi.md)
 
-![Demo of the previous version](demo.png)
+Speech to text for Expo, with one small API that behaves the same on iOS, Android and web.
 
-> This is an unofficial module. It contains native code, so it does not run in Expo Go: use a
-> [development build](https://docs.expo.dev/develop/development-builds/introduction/).
+**[Documentation with live demos and copyable code →](https://anhtuank7c.github.io/expo-stt/)**
 
-## Requirements
+```ts
+import { listen } from 'expo-stt';
 
-Expo SDK 58 or newer: iOS 16.4+, Android 7+.
+const { transcript } = await listen({ locale: 'en-US' });
+```
 
-## Installation
+## What you see is what you get
+
+Each demo is one file in [`example/scenes/`](example/scenes). The documentation runs that file and prints it: copy it, and you have what you saw.
+
+<table>
+  <tr>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/notes/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/notes.png" width="200" alt="Voice notes"><br><b>Voice notes</b></a><br>Dictation that survives pauses: it keeps listening until you stop it.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/search/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/search.png" width="200" alt="Voice search"><br><b>Voice search</b></a><br>One phrase, one await: the result of listen() goes into the search field.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/chat/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/chat.png" width="200" alt="Hold to talk"><br><b>Hold to talk</b></a><br>Hold to speak, release to send, slide left to cancel.</td>
+  </tr>
+  <tr>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/commands/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/commands.png" width="200" alt="Voice commands"><br><b>Voice commands</b></a><br>A smart home that tries every alternative until one makes sense.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/form/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/form.png" width="200" alt="Hands-free form"><br><b>Hands-free form</b></a><br>Asks one question after the other, with a plain for loop.</td>
+    <td align="center" width="240"><a href="https://anhtuank7c.github.io/expo-stt/examples/practice/"><img src="https://raw.githubusercontent.com/anhtuank7c/expo-stt/main/docs/demo/practice.png" width="200" alt="Pronunciation"><br><b>Pronunciation</b></a><br>Words light up while you read them, then you get a score.</td>
+  </tr>
+</table>
+
+## Install
 
 ```sh
 npx expo install expo-stt
 ```
 
-Add the config plugin to `app.json`. Both options are optional.
-
 ```json
-{
-  "expo": {
-    "plugins": [
-      [
-        "expo-stt",
-        {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone",
-          "speechRecognitionPermission": "Allow $(PRODUCT_NAME) to use speech recognition"
-        }
-      ]
-    ]
-  }
-}
+{ "expo": { "plugins": ["expo-stt"] } }
 ```
 
-Then rebuild the app with `npx expo run:ios` or `npx expo run:android`.
+Expo SDK 58 or newer, in a [development build](https://docs.expo.dev/develop/development-builds/introduction/). Not in Expo Go.
 
-In a bare React Native project, [install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/),
-add `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` to `Info.plist`, and
-run `npx pod-install`. Android needs no configuration.
-
-## Usage
+## Use
 
 ```tsx
-import { usePermissions, useSpeechRecognition } from 'expo-stt';
+import { useSpeechRecognition } from 'expo-stt';
 
 function Dictation() {
-  const [permission, requestPermission] = usePermissions();
-  const { status, transcript, error, start, stop } = useSpeechRecognition({ locale: 'vi-VN' });
-
-  const onPress = async () => {
-    if (status === 'listening') return stop();
-    const { granted } = permission?.granted ? permission : await requestPermission();
-    if (granted) await start();
-  };
+  const { transcript, isActive, toggle, error } = useSpeechRecognition({ continuous: true });
 
   return (
     <>
-      <Button title={status === 'listening' ? 'Stop' : 'Speak'} onPress={onPress} />
       <Text>{transcript}</Text>
       {error && <Text>{error.code}</Text>}
+      <Button title={isActive ? 'Stop' : 'Speak'} onPress={() => void toggle()} />
     </>
   );
 }
 ```
 
-Outside of React, use the functions and events directly:
+| You want | Use |
+| --- | --- |
+| One phrase | [`listen()`](https://anhtuank7c.github.io/expo-stt/reference/api/#listen) |
+| A screen that shows what is said | [`useSpeechRecognition()`](https://anhtuank7c.github.io/expo-stt/reference/api/#usespeechrecognition) |
+| A button to hold while talking | [`useHoldToTalk()`](https://anhtuank7c.github.io/expo-stt/reference/api/#useholdtotalk) |
+| A waveform | [`useSpeechVolume()`](https://anhtuank7c.github.io/expo-stt/reference/api/#usespeechvolume) |
+| Full control outside of React | [`start()`, `stop()`, `abort()`, `addListener()`](https://anhtuank7c.github.io/expo-stt/reference/api/#start) |
 
-```ts
-import * as ExpoStt from 'expo-stt';
+[API](https://anhtuank7c.github.io/expo-stt/reference/api/) · [Platforms](https://anhtuank7c.github.io/expo-stt/reference/platforms/) · [Migrating from 0.x](https://anhtuank7c.github.io/expo-stt/reference/migration/) · [Contributing](CONTRIBUTING.md)
 
-const subscription = ExpoStt.addListener('result', ({ transcript, isFinal }) => {});
-try {
-  await ExpoStt.start({ locale: 'en-US' });
-} catch (error) {
-  console.warn(error.code); // a SpeechErrorCode
-}
-```
+## License
 
-## API
-
-| Function                     | Description                                                               |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| `start(options?)`            | Resolves once listening. Rejects with a `SpeechErrorCode`.                |
-| `stop()`                     | Stops listening and delivers the final result.                            |
-| `abort()`                    | Stops listening and drops the result.                                     |
-| `isAvailable()`              | Whether there is a speech recognizer.                                     |
-| `getSupportedLocalesAsync()` | Locales the recognizer reports. Empty when the platform cannot tell.      |
-| `getPermissionsAsync()`      | Microphone and, on iOS, speech recognition permission.                    |
-| `requestPermissionsAsync()`  | Asks for them.                                                            |
-| `usePermissions()`           | The same as a hook.                                                       |
-| `useSpeechRecognition()`     | Drives a session from a component, and aborts it on unmount.              |
-| `addListener(name, fn)`      | Listens to an event.                                                      |
-
-### Options
-
-| Option                        | Default       | Description                                       |
-| ----------------------------- | ------------- | ------------------------------------------------- |
-| `locale`                      | device locale | BCP-47 tag such as `vi-VN`.                       |
-| `interimResults`              | `true`        | Emit results while the user is speaking.          |
-| `maxAlternatives`             | `1`           | Upper bound for `alternatives`.                   |
-| `requiresOnDeviceRecognition` | `false`       | Reject instead of sending audio to a server.      |
-
-### Events
-
-| Event    | Payload                                 |
-| -------- | --------------------------------------- |
-| `start`  |                                         |
-| `result` | `{ transcript, alternatives, isFinal }` |
-| `error`  | `{ code, message }`                     |
-| `end`    | `{ reason }`                            |
-
-- A session that emits `start` emits exactly one `end`, whose reason is `completed`, `aborted` or
-  `error`. An `error` event comes right before it.
-- A session that fails before `start` emits nothing: `start()` rejects.
-- A session covers one utterance. It ends by itself when the user stops talking.
-- Going to the background ends the session on iOS and Android, with the error `interrupted`.
-
-### Error codes
-
-`not-allowed`, `language-not-supported`, `no-speech`, `network`, `audio-capture`, `busy`,
-`interrupted`, `service-unavailable`, `aborted` and `unknown`.
-
-### Platform notes
-
-- **Android**: on-device recognition requires Android 12, listing locales Android 13. Recognition is
-  done by a service on the device, usually Google's, whose quality and languages vary.
-- **iOS**: audio may be sent to Apple unless `requiresOnDeviceRecognition` is set.
-- **Web**: needs a browser with the
-  [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) and a secure
-  context. Chrome sends the audio to Google. Locales cannot be listed.
-
-## Migrating from 0.x
-
-| 0.x                                                | 1.0                                                 |
-| -------------------------------------------------- | --------------------------------------------------- |
-| `startSpeech(): boolean`                           | `start(options): Promise<void>`                     |
-| `stopSpeech()`                                     | `stop()`                                            |
-| `cancelSpeech()`, `destroySpeech()`                | `abort()`                                           |
-| `checkRecognitionPermission()`                     | `getPermissionsAsync()`                             |
-| `requestRecognitionPermission()`                   | `requestPermissionsAsync()`                         |
-| `addOnSpeechResultListener(({ value }) => …)`      | `addListener('result', ({ transcript }) => …)`      |
-| `addOnSpeechErrorListener(({ cause }) => …)`       | `addListener('error', ({ code, message }) => …)`    |
-| `addOnSpeechCancelledListener`                     | `addListener('end', ({ reason }) => …)`             |
-
-Android no longer shows Google's dialog. Your app draws its own UI and **must request the microphone
-permission**.
-
-## Contributing
-
-```sh
-npm install
-npm run lint && npm run typecheck && npm test
-cd example && npm install && npx expo run:android
-```
-
-The session rules are implemented in `SpeechSession.ts`, `.kt` and `.swift`. Change all three,
-together with their tests.
-
-## Author
-
-Tuan Nguyen Anh — https://anhtuank7c.github.io
+MIT © [Tuan Nguyen Anh](https://anhtuank7c.github.io)

@@ -12,8 +12,8 @@ describe(setSpeechRecognitionInfoPlist, () => {
     expect(
       setSpeechRecognitionInfoPlist(
         { NSMicrophoneUsageDescription: 'old', NSSpeechRecognitionUsageDescription: 'kept' },
-        { microphonePermission: 'new' }
-      )
+        { microphonePermission: 'new' },
+      ),
     ).toStrictEqual({
       NSMicrophoneUsageDescription: 'new',
       NSSpeechRecognitionUsageDescription: 'kept',
@@ -24,8 +24,8 @@ describe(setSpeechRecognitionInfoPlist, () => {
     expect(
       setSpeechRecognitionInfoPlist(
         { NSMicrophoneUsageDescription: 'a', NSSpeechRecognitionUsageDescription: 'b' },
-        { microphonePermission: false, speechRecognitionPermission: false }
-      )
+        { microphonePermission: false, speechRecognitionPermission: false },
+      ),
     ).toStrictEqual({});
   });
 });

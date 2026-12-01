@@ -1,0 +1,69 @@
+---
+title: "Expo STT"
+description: "Chuyển giọng nói thành văn bản cho Expo trên iOS, Android và web."
+template: splash
+hero:
+  tagline: Chuyển giọng nói thành văn bản cho Expo, với một API nhỏ chạy giống nhau trên iOS, Android và web. Mọi demo ở đây đều chạy thật, ngay trên chính đoạn code đang chạy.
+  image:
+    html: '<img class="hero-shot" src="/expo-stt/media/notes.png" alt="Một ghi chú đang được đọc" width="240" />'
+  actions:
+    - text: Bắt đầu
+      link: /expo-stt/vi/getting-started/
+      icon: right-arrow
+    - text: Thử demo
+      link: /expo-stt/vi/examples/
+      variant: secondary
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+
+## Một await
+
+```ts
+import { listen } from 'expo-stt';
+
+const { transcript } = await listen({ locale: 'vi-VN' });
+```
+
+Hàm này xin quyền, mở micro, chờ người dùng nói xong rồi tự đóng lại tất cả.
+
+## Hoặc một hook
+
+<Demo scene="notes">
+
+```tsx
+import { useSpeechRecognition } from 'expo-stt';
+
+function Dictation() {
+  const { transcript, isActive, toggle } =
+    useSpeechRecognition({ continuous: true });
+
+  return (
+    <>
+      <Text>{transcript}</Text>
+      <Button
+        title={isActive ? 'Stop' : 'Speak'}
+        onPress={() => void toggle()}
+      />
+    </>
+  );
+}
+```
+
+</Demo>
+
+<CardGrid>
+  <Card title="Giống nhau mọi nền tảng" icon="laptop">
+    Một state machine, cài đặt và test ở cả ba nền tảng: phiên nào đã bắt đầu cũng kết thúc đúng một lần, với cùng bộ mã lỗi.
+  </Card>
+  <Card title="Nghe liên tục" icon="random">
+    Nghe xuyên qua khoảng lặng, tách riêng phần chữ đã chốt và phần còn đang nói.
+  </Card>
+  <Card title="Âm lượng" icon="star">
+    Mức 0 tới 1 để vẽ sóng âm, không làm render lại cả màn hình.
+  </Card>
+  <Card title="Không phụ thuộc" icon="rocket">
+    Chỉ dùng bộ nhận dạng của hệ điều hành. Không áp đặt UI.
+  </Card>
+</CardGrid>

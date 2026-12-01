@@ -1,112 +1,112 @@
-import * as ExpoStt from 'expo-stt';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BackHandler,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-function Button(props: { title: string; disabled?: boolean; onPress: () => void }) {
+import { SCENES } from './scenes';
+import { DemoContext, INSETS, type Locale } from './scenes/ui';
+
+/** On web, `?scene=notes&lang=vi` opens a demo directly. The documentation embeds them this way. */
+function readUrl() {
+  const params = new URLSearchParams(Platform.OS === 'web' ? window.location.search : '');
+  return {
+    scene: params.get('scene'),
+    locale: toLocale(params.get('lang')),
+  };
+}
+
+const toLocale = (lang: string | null): Locale => (lang === 'vi' ? 'vi-VN' : 'en-US');
+
+const DARK = ['commands', 'playground'];
+
+export default function App() {
+  const [initial] = useState(readUrl);
+  const [sceneId, setSceneId] = useState(initial.scene);
+  const [locale, setLocale] = useState(initial.locale);
+  const scene = SCENES.find(({ id }) => id === sceneId);
+  const demo = useMemo(() => ({ locale, setLocale, close: () => setSceneId(null) }), [locale]);
+
+  useEffect(() => {
+    if (!sceneId || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSceneId(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [sceneId]);
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={props.disabled}
-      onPress={props.onPress}
-      style={[styles.button, props.disabled && styles.disabled]}>
-      <Text style={styles.buttonText}>{props.title}</Text>
-    </Pressable>
+    <>
+      <StatusBar barStyle={sceneId && DARK.includes(sceneId) ? 'light-content' : 'dark-content'} />
+      <DemoContext value={demo}>
+        {scene ? <scene.Component key={`${scene.id} ${locale}`} /> : <Home onOpen={setSceneId} />}
+      </DemoContext>
+    </>
   );
 }
 
-export default function App() {
-  const [locale, setLocale] = useState('vi-VN');
-  const [onDevice, setOnDevice] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
-  const [permission, requestPermission] = ExpoStt.usePermissions();
-  const speech = ExpoStt.useSpeechRecognition({ locale, requiresOnDeviceRecognition: onDevice });
-
-  // Raw events, to check their order on a device.
-  useEffect(() => {
-    const append = (line: string) => {
-      console.log('[stt]', line);
-      setLog((lines) => [line, ...lines].slice(0, 30));
-    };
-    const subscriptions = [
-      ExpoStt.addListener('start', () => append('start')),
-      ExpoStt.addListener('result', (event) => append(`result ${JSON.stringify(event)}`)),
-      ExpoStt.addListener('error', (event) => append(`error ${JSON.stringify(event)}`)),
-      ExpoStt.addListener('end', (event) => append(`end ${event.reason}`)),
-    ];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
-
-  const start = async () => {
-    const { granted } = permission?.granted ? permission : await requestPermission();
-    if (granted) await speech.start();
-  };
-
+function Home({ onOpen }: { onOpen: (id: string) => void }) {
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>expo-stt</Text>
-      <Text>
-        available: {String(ExpoStt.isAvailable())} · permission: {permission?.status ?? '…'}
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: INSETS.top + 24, paddingBottom: INSETS.bottom + 24 },
+      ]}
+    >
+      <Text accessibilityRole="header" style={styles.title}>
+        Say it.{'\n'}See it.
       </Text>
-      <TextInput
-        accessibilityLabel="Locale"
-        autoCapitalize="none"
-        onChangeText={setLocale}
-        style={styles.input}
-        value={locale}
-      />
-      <Button
-        title={onDevice ? 'On-device only' : 'Any recognizer'}
-        onPress={() => setOnDevice(!onDevice)}
-      />
-      <View style={styles.result}>
-        <Text>status: {speech.status}</Text>
-        <Text style={speech.isFinal ? styles.final : styles.interim}>{speech.transcript}</Text>
-        {speech.error && (
-          <Text style={styles.error}>
-            {speech.error.code}: {speech.error.message}
-          </Text>
-        )}
+      <Text style={styles.intro}>Seven small apps built with expo-stt. Each one is a single file.</Text>
+      <View style={styles.grid}>
+        {SCENES.map(({ id, title, subtitle, icon, color, background }) => {
+          const isDark = DARK.includes(id);
+          return (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              onPress={() => onOpen(id)}
+              style={({ pressed }) => [
+                styles.card,
+                { backgroundColor: background, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <Ionicons name={icon} size={30} color={color} />
+              <View>
+                <Text style={[styles.name, isDark && styles.light]}>{title}</Text>
+                <Text style={[styles.subtitle, isDark && styles.light]}>{subtitle}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
-      <Button title="Start" disabled={speech.status !== 'idle'} onPress={start} />
-      <Button title="Stop" disabled={speech.status !== 'listening'} onPress={speech.stop} />
-      <Button title="Abort" disabled={speech.status === 'idle'} onPress={speech.abort} />
-      <Button
-        title="Start, abort, start"
-        disabled={speech.status !== 'idle'}
-        onPress={async () => {
-          const first = ExpoStt.start({ locale }).catch((e) => console.log('[stt] first', e.code));
-          await ExpoStt.abort();
-          await first;
-          await speech.start();
-        }}
-      />
-      <Button
-        title="List locales"
-        onPress={async () => {
-          const locales = await ExpoStt.getSupportedLocalesAsync();
-          setLog((lines) => [`locales ${locales.join(', ') || 'unknown'}`, ...lines]);
-        }}
-      />
-      {log.map((line, index) => (
-        <Text key={log.length - index} style={styles.log}>
-          {line}
-        </Text>
-      ))}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 20, paddingTop: 60, gap: 10 },
-  title: { fontSize: 24, fontWeight: '700' },
-  input: { borderWidth: 1, borderColor: '#999', borderRadius: 6, padding: 10, color: '#000' },
-  result: { borderWidth: 1, borderColor: '#999', borderRadius: 6, padding: 14, minHeight: 110 },
-  final: { fontSize: 18, fontWeight: '600' },
-  interim: { fontSize: 18, color: '#666' },
-  error: { color: '#b00020' },
-  button: { backgroundColor: '#1a5fb4', borderRadius: 6, padding: 12, alignItems: 'center' },
-  disabled: { opacity: 0.4 },
-  buttonText: { color: '#fff', fontWeight: '600' },
-  log: { fontFamily: 'monospace', fontSize: 11 },
+  content: { paddingHorizontal: 16 },
+  title: { color: '#111', fontSize: 46, lineHeight: 50, fontWeight: '800', letterSpacing: -1 },
+  intro: { color: '#555', fontSize: 16, lineHeight: 23, marginTop: 10, marginBottom: 22 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  card: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    minHeight: 148,
+    padding: 18,
+    borderRadius: 26,
+    justifyContent: 'space-between',
+  },
+  name: { color: '#111', fontSize: 18, fontWeight: '700' },
+  subtitle: { color: '#333', fontSize: 13, marginTop: 2 },
+  light: { color: '#f4f7ec' },
 });

@@ -20,7 +20,7 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["../app.plugin.js"],
+    "plugins": ["../app.plugin.js", "expo-font"],
     "experiments": {
       "autolinkingModuleResolution": true
     }

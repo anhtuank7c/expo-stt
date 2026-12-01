@@ -1,0 +1,72 @@
+---
+title: "Bắt đầu"
+description: "Cài module và nói thử."
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+
+<Demo scene="search">
+
+<Steps>
+
+1. Cài đặt.
+
+   ```sh
+   npx expo install expo-stt
+   ```
+
+2. Thêm config plugin. Hai câu bên dưới không bắt buộc.
+
+   ```json title="app.json"
+   {
+     "expo": {
+       "plugins": [
+         ["expo-stt", {
+           "microphonePermission": "Dictate notes",
+           "speechRecognitionPermission": "Turn speech into text"
+         }]
+       ]
+     }
+   }
+   ```
+
+3. Build app. Module có code native nên không chạy trong Expo Go.
+
+   ```sh
+   npx expo run:ios
+   npx expo run:android
+   ```
+
+4. Nghe.
+
+   ```ts
+   import { listen, SpeechError } from 'expo-stt';
+
+   try {
+     const { transcript } = await listen();
+   } catch (error) {
+     console.warn(SpeechError.from(error).code);
+   }
+   ```
+
+</Steps>
+
+</Demo>
+
+## Yêu cầu
+
+Expo SDK 58 trở lên: iOS 16.4, Android 7, hoặc trình duyệt có Web Speech API.
+
+## React Native thuần
+
+[Cài Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), thêm `NSMicrophoneUsageDescription` và `NSSpeechRecognitionUsageDescription` vào `Info.plist`, rồi chạy `npx pod-install`. Android không cần cấu hình.
+
+## Nên dùng API nào
+
+| Bạn muốn | Dùng |
+| --- | --- |
+| Một câu: tìm kiếm, trả lời | [`listen()`](/expo-stt/vi/reference/api/#listen) |
+| Màn hình hiển thị lời đang nói | [`useSpeechRecognition()`](/expo-stt/vi/reference/api/#usespeechrecognition) |
+| Nút giữ để nói | [`useHoldToTalk()`](/expo-stt/vi/reference/api/#useholdtotalk) |
+| Toàn quyền kiểm soát ngoài React | [`start()`](/expo-stt/vi/reference/api/#start), [`addListener()`](/expo-stt/vi/reference/api/#addlistener) |

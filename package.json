@@ -20,11 +20,15 @@
   ],
   "scripts": {
     "clean": "node -e \"for (const d of ['build','plugin/build']) require('fs').rmSync(d,{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc -p tsconfig.build.json && tsc -p plugin/tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p plugin/tsconfig.json",
-    "lint": "eslint .",
+    "build": "npm run clean && tsc -p tsconfig.build.json && tsc -p plugin/tsconfig.build.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p plugin && tsc --noEmit -p example",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "jest",
-    "prepare": "npm run build"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "prepare": "husky && npm run build"
   },
   "keywords": [
     "react-native",
@@ -42,7 +46,7 @@
   },
   "author": "Tuan Nguyen Anh <anhtuank7c@hotmail.com> (https://github.com/anhtuank7c)",
   "license": "MIT",
-  "homepage": "https://github.com/anhtuank7c/expo-stt#readme",
+  "homepage": "https://anhtuank7c.github.io/expo-stt/",
   "devDependencies": {
     "@babel/core": "^7.26.0",
     "@react-native/jest-preset": "0.88.1",
@@ -52,10 +56,13 @@
     "@types/react-test-renderer": "^19.0.0",
     "babel-preset-expo": "~58.0.22",
     "eslint": "~9.39.4",
-    "eslint-config-universe": "^16.1.2",
+    "eslint-config-expo": "~58.0.4",
+    "eslint-config-prettier": "^10.1.9",
     "expo": "~58.1.0",
+    "husky": "^9.1.7",
     "jest": "^30.0.0",
     "jest-expo": "~58.0.13",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.0.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
@@ -73,5 +80,12 @@
       "<rootDir>/src",
       "<rootDir>/plugin/src"
     ]
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,cjs,mjs}": [
+      "eslint --fix --max-warnings=0 --no-warn-ignored",
+      "prettier --write --ignore-unknown"
+    ],
+    "*.{json,yaml,yml,css}": "prettier --write --ignore-unknown"
   }
 }
