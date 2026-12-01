@@ -52,7 +52,12 @@ public class SpeechPermissionRequester: NSObject, EXPermissionsRequester {
   }
 
   public func getPermissions() -> [AnyHashable: Any] {
-    let microphone = Self.microphoneStatus
+    return Self.permissions
+  }
+
+  // Static, because the system calls back on any thread and the requester is not Sendable.
+  private static var permissions: [AnyHashable: Any] {
+    let microphone = microphoneStatus
     let speech = SFSpeechRecognizer.authorizationStatus()
     let status: EXPermissionStatus
 
@@ -82,11 +87,11 @@ public class SpeechPermissionRequester: NSObject, EXPermissionsRequester {
     Self.requestMicrophone { granted in
       // Without the microphone there is no point in asking for more.
       guard granted else {
-        resolve(self.getPermissions())
+        resolve(Self.permissions)
         return
       }
       SFSpeechRecognizer.requestAuthorization { _ in
-        resolve(self.getPermissions())
+        resolve(Self.permissions)
       }
     }
   }
