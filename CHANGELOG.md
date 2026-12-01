@@ -30,3 +30,7 @@ A rewrite for Expo SDK 58.
 - iOS stayed stuck when the audio engine failed to start, and never restored other apps' audio.
 - iOS forced on-device recognition, even for languages that do not support it.
 - A late callback of a previous session could end the current one.
+
+### Known limitations
+
+- iOS compiles, but speech recognition has not been tested on a device yet.
