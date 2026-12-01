@@ -1,5 +1,7 @@
 # Contributing
 
+Development needs Node 24.3 or newer (`.nvmrc`). Apps that use the module only need what Expo needs.
+
 ```sh
 npm install                # also installs the pre-commit hook
 (cd example && npm install)

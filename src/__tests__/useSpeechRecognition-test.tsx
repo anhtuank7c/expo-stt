@@ -1,4 +1,4 @@
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, renderHook, type RenderHookResult } from '@testing-library/react-native';
 
 import ExpoSttModule from '../ExpoSttModule';
 import { abort, addListener, start, stop } from '../controller';
@@ -25,7 +25,6 @@ jest.mock('../ExpoSttModule', () => {
 });
 
 const native = ExpoSttModule as any;
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const granted = { granted: true, canAskAgain: true };
 const undetermined = { granted: false, canAskAgain: true };
@@ -37,103 +36,92 @@ const end = (reason = 'completed') => native.emit('end', { reason });
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 const callbacks = { onResult: jest.fn(), onError: jest.fn(), onEnd: jest.fn() };
-let current: SpeechRecognition;
-let renderer: ReactTestRenderer;
-
-function Probe() {
-  // eslint-disable-next-line react-hooks/globals
-  current = useSpeechRecognition({ locale: 'vi-VN', ...callbacks });
-  return null;
-}
+let hook: RenderHookResult<SpeechRecognition, unknown>;
 
 beforeEach(async () => {
   jest.clearAllMocks();
   native.start.mockResolvedValue(undefined);
   native.getPermissionsAsync.mockResolvedValue(granted);
-  await act(async () => {
-    renderer = create(<Probe />);
-  });
+  hook = await renderHook(() => useSpeechRecognition({ locale: 'vi-VN', ...callbacks }));
 });
 
 afterEach(async () => {
-  await act(async () => {
-    renderer.unmount();
-    end();
-  });
+  await hook.unmount();
+  await act(async () => end());
 });
 
 describe('useSpeechRecognition', () => {
   it('follows a session and joins its phrases', async () => {
-    await act(async () => void (await current.start({ maxAlternatives: 2 })));
+    await act(async () => void (await hook.result.current.start({ maxAlternatives: 2 })));
     expect(native.start).toHaveBeenCalledWith({ locale: 'vi-VN', maxAlternatives: 2 });
-    expect(current).toMatchObject({ status: 'starting', isActive: true });
-    void act(() => native.emit('start'));
-    expect(current.status).toBe('listening');
-    void act(() => result('xin', false));
-    void act(() => result('xin chào', true));
-    void act(() => result('bạn', false));
-    expect(current).toMatchObject({
+    expect(hook.result.current).toMatchObject({ status: 'starting', isActive: true });
+    await act(async () => native.emit('start'));
+    expect(hook.result.current.status).toBe('listening');
+    await act(async () => result('xin', false));
+    await act(async () => result('xin chào', true));
+    await act(async () => result('bạn', false));
+    expect(hook.result.current).toMatchObject({
       finalTranscript: 'xin chào',
       interimTranscript: 'bạn',
       transcript: 'xin chào bạn',
     });
-    await act(() => current.stop());
-    expect(current.status).toBe('stopping');
-    void act(() => end());
-    expect(current).toMatchObject({ status: 'idle', isActive: false, transcript: 'xin chào' });
+    await act(() => hook.result.current.stop());
+    expect(hook.result.current.status).toBe('stopping');
+    await act(async () => end());
+    expect(hook.result.current).toMatchObject({ status: 'idle', isActive: false, transcript: 'xin chào' });
     expect(callbacks.onResult).toHaveBeenCalledTimes(1);
     expect(callbacks.onEnd).toHaveBeenCalledWith('completed');
-    void act(() => current.reset());
-    expect(current.transcript).toBe('');
+    await act(async () => hook.result.current.reset());
+    expect(hook.result.current.transcript).toBe('');
   });
 
   it('reports failures and treats cancelling as none', async () => {
     native.start.mockRejectedValueOnce(failure('network'));
-    await act(async () => void (await current.start()));
-    expect(current).toMatchObject({ status: 'idle', error: { code: 'network' } });
+    await act(async () => void (await hook.result.current.start()));
+    expect(hook.result.current).toMatchObject({ status: 'idle', error: { code: 'network' } });
     expect(callbacks.onError).toHaveBeenCalledTimes(1);
 
     native.start.mockRejectedValueOnce(failure('aborted'));
-    await act(async () => void (await current.start()));
-    expect(current).toMatchObject({ status: 'idle', error: null });
+    await act(async () => void (await hook.result.current.start()));
+    expect(hook.result.current).toMatchObject({ status: 'idle', error: null });
     expect(callbacks.onError).toHaveBeenCalledTimes(1);
 
     native.start.mockRejectedValueOnce(failure('ERR_X'));
-    await act(async () => void (await current.start()));
-    expect(current.error).toMatchObject({ code: 'unknown', message: 'x' });
+    await act(async () => void (await hook.result.current.start()));
+    expect(hook.result.current.error).toMatchObject({ code: 'unknown', message: 'x' });
   });
 
   it('toggles', async () => {
-    await act(() => current.toggle());
-    void act(() => native.emit('start'));
-    await act(() => current.toggle());
+    await act(() => hook.result.current.toggle());
+    await act(async () => native.emit('start'));
+    await act(() => hook.result.current.toggle());
     expect(native.start).toHaveBeenCalledTimes(1);
     expect(native.stop).toHaveBeenCalledTimes(1);
   });
 
   it('can restart from onEnd', async () => {
-    callbacks.onEnd.mockImplementationOnce(() => void current.start());
-    await act(async () => void (await current.start()));
+    callbacks.onEnd.mockImplementationOnce(() => void hook.result.current.start());
+    await act(async () => void (await hook.result.current.start()));
     await act(async () => end());
     expect(native.start).toHaveBeenCalledTimes(2);
-    expect(current.status).toBe('starting');
+    expect(hook.result.current.status).toBe('starting');
   });
 
   it('leaves a session started elsewhere alone', async () => {
     await start();
-    void act(() => native.emit('start'));
-    void act(() => result('theirs', true));
-    expect(current).toMatchObject({ status: 'idle', transcript: '' });
-    await act(async () => void (await current.start()));
-    expect(current.error?.code).toBe('busy');
-    await act(() => current.abort());
-    await act(async () => renderer.unmount());
+    await act(async () => native.emit('start'));
+    await act(async () => result('theirs', true));
+    expect(hook.result.current).toMatchObject({ status: 'idle', transcript: '' });
+    await act(async () => void (await hook.result.current.start()));
+    expect(hook.result.current.error?.code).toBe('busy');
+    await act(() => hook.result.current.abort());
+    await hook.unmount();
     expect(native.abort).not.toHaveBeenCalled();
   });
 
   it('aborts its session on unmount', async () => {
-    await act(async () => void (await current.start()));
-    await act(async () => renderer.unmount());
+    await act(async () => void (await hook.result.current.start()));
+    await hook.unmount();
     expect(native.abort).toHaveBeenCalledTimes(1);
   });
 });

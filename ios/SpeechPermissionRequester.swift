@@ -17,18 +17,48 @@ public class SpeechPermissionRequester: NSObject, EXPermissionsRequester {
     usageKeys.filter { Bundle.main.object(forInfoDictionaryKey: $0) == nil }
   }
 
+  private static var microphoneStatus: EXPermissionStatus {
+    if #available(iOS 17.0, *) {
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted:
+        return EXPermissionStatusGranted
+      case .denied:
+        return EXPermissionStatusDenied
+      default:
+        return EXPermissionStatusUndetermined
+      }
+    }
+    // Deprecated, but there is nothing else before iOS 17.
+    switch AVAudioSession.sharedInstance().recordPermission {
+    case .granted:
+      return EXPermissionStatusGranted
+    case .denied:
+      return EXPermissionStatusDenied
+    default:
+      return EXPermissionStatusUndetermined
+    }
+  }
+
+  private static func requestMicrophone(_ completion: @escaping @Sendable (Bool) -> Void) {
+    if #available(iOS 17.0, *) {
+      AVAudioApplication.requestRecordPermission(completionHandler: completion)
+    } else {
+      AVAudioSession.sharedInstance().requestRecordPermission(completion)
+    }
+  }
+
   public static func permissionType() -> String {
     return "expoSttSpeechRecognition"
   }
 
   public func getPermissions() -> [AnyHashable: Any] {
-    let microphone = AVAudioSession.sharedInstance().recordPermission
+    let microphone = Self.microphoneStatus
     let speech = SFSpeechRecognizer.authorizationStatus()
     let status: EXPermissionStatus
 
-    if microphone == .denied || speech == .denied || speech == .restricted {
+    if microphone == EXPermissionStatusDenied || speech == .denied || speech == .restricted {
       status = EXPermissionStatusDenied
-    } else if microphone == .granted && speech == .authorized {
+    } else if microphone == EXPermissionStatusGranted && speech == .authorized {
       status = EXPermissionStatusGranted
     } else {
       status = EXPermissionStatusUndetermined
@@ -49,7 +79,7 @@ public class SpeechPermissionRequester: NSObject, EXPermissionsRequester {
       )
       return
     }
-    AVAudioSession.sharedInstance().requestRecordPermission { granted in
+    Self.requestMicrophone { granted in
       // Without the microphone there is no point in asking for more.
       guard granted else {
         resolve(self.getPermissions())
