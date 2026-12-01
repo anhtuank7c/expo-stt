@@ -66,3 +66,6 @@ example/ios
 example/android
 example/dist
 *.tgz
+
+# Astro, wherever it is started from
+.astro/

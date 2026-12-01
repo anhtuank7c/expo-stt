@@ -13,6 +13,8 @@ module.exports = defineConfig([
     'example/ios/',
     // The documentation site, with its own package and tooling.
     'website/',
+    // Generators of the diagrams.
+    'docs/',
     '**/expo-env.d.ts',
   ]),
 

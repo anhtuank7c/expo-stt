@@ -40,6 +40,11 @@ export default defineConfig({
           items: [{ slug: 'examples' }, ...SCENES.map(({ id }) => ({ slug: `examples/${id}` }))],
         },
         {
+          label: 'Guides',
+          translations: { vi: 'Hướng dẫn' },
+          items: [{ slug: 'guides/architecture' }],
+        },
+        {
           label: 'Reference',
           translations: { vi: 'Tham khảo' },
           items: [{ slug: 'reference/api' }, { slug: 'reference/platforms' }, { slug: 'reference/migration' }],

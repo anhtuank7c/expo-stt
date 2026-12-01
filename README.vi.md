@@ -41,6 +41,16 @@ npx expo install expo-stt
 
 Expo SDK 58 trở lên, trong [development build](https://docs.expo.dev/develop/development-builds/introduction/). Không chạy trong Expo Go.
 
+## Trình duyệt
+
+| Trình duyệt | Nhận dạng giọng nói |
+| --- | --- |
+| Chrome, Edge | Dùng được ngay. Chrome gửi âm thanh tới Google |
+| Firefox | Yêu cầu tải thêm gói ngôn ngữ, sau đó dùng được |
+| Khác | Kiểm tra bằng `getCapabilities().recognition`. Nếu không có, `start()` và `listen()` reject với `service-unavailable` |
+
+Trang web cần HTTPS hoặc localhost.
+
 ## Sử dụng
 
 ```tsx
@@ -67,7 +77,7 @@ function Dictation() {
 | Sóng âm | [`useSpeechVolume()`](https://anhtuank7c.github.io/expo-stt/vi/reference/api/#usespeechvolume) |
 | Toàn quyền kiểm soát ngoài React | [`start()`, `stop()`, `abort()`, `addListener()`](https://anhtuank7c.github.io/expo-stt/vi/reference/api/#start) |
 
-[API](https://anhtuank7c.github.io/expo-stt/vi/reference/api/) · [Nền tảng](https://anhtuank7c.github.io/expo-stt/vi/reference/platforms/) · [Nâng cấp từ 0.x](https://anhtuank7c.github.io/expo-stt/vi/reference/migration/) · [Đóng góp](CONTRIBUTING.md)
+[API](https://anhtuank7c.github.io/expo-stt/vi/reference/api/) · [Nền tảng](https://anhtuank7c.github.io/expo-stt/vi/reference/platforms/) · [Nâng cấp từ 0.x](https://anhtuank7c.github.io/expo-stt/vi/reference/migration/) · [Kiến trúc](docs/vi/ARCHITECTURE.md) · [Đóng góp](CONTRIBUTING.md)
 
 ## Giấy phép
 

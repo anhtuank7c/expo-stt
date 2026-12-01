@@ -176,7 +176,7 @@ const MESSAGES: Record<SpeechErrorCode, string | null> = {
   interrupted: 'Listening was interrupted.',
   'service-unavailable':
     Platform.OS === 'web'
-      ? 'This browser cannot recognize speech. Try Chrome, Edge or Safari.'
+      ? 'This browser cannot recognize speech. Try Chrome, Edge or Firefox.'
       : 'This device cannot recognize speech.',
   aborted: null,
   unknown: 'Something went wrong. Try again.',

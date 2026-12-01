@@ -97,4 +97,27 @@ ${cards}
 `,
   );
 });
+// The site shows the documents of the repository, not copies of them.
+fs.cpSync(path.join(root, 'docs', 'diagrams', 'svg'), path.join(website, 'public', 'media', 'diagrams'), {
+  recursive: true,
+});
+for (const [lang, dir, description] of [
+  ['en', '', 'How the module works inside, with sequence diagrams.'],
+  ['vi', 'vi', 'Bên trong module hoạt động ra sao, kèm sequence diagram.'],
+]) {
+  const [heading, ...lines] = fs
+    .readFileSync(path.join(root, 'docs', lang, 'ARCHITECTURE.md'), 'utf8')
+    .split(/\r?\n/)
+    // The site has its own language switch.
+    .filter((line) => !line.endsWith('<!-- langs -->'));
+  const body = lines
+    .join('\n')
+    .replaceAll('../diagrams/svg/', `${BASE}/media/diagrams/`)
+    .replaceAll('](../', '](https://github.com/anhtuank7c/expo-stt/blob/main/docs/');
+  write(
+    path.join(docs, dir, 'guides', 'architecture.md'),
+    `---\ntitle: ${JSON.stringify(heading.replace(/^# /, ''))}\ndescription: ${JSON.stringify(description)}\n---\n${body}`,
+  );
+}
+
 console.log(`${SCENES.length} examples, 2 languages`);

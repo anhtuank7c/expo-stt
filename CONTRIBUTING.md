@@ -17,6 +17,15 @@ on everything. A failing step blocks the commit, and CI runs the same checks aga
 The rules of a session are implemented in `SpeechSession.ts`, `.kt` and `.swift`. Change all three,
 together with their tests, which are the same cases in three languages.
 
+## Architecture and diagrams
+
+Start with [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md). The diagrams are described once, in
+both languages, in `docs/diagrams/build.mjs`:
+
+```sh
+node docs/diagrams/build.mjs   # .drawio files, and the SVG files if draw.io desktop is installed
+```
+
 ## Demos and documentation
 
 A demo is one file in `example/scenes`. The site runs that file and prints it, so there is nothing to

@@ -41,6 +41,16 @@ npx expo install expo-stt
 
 Expo SDK 58 or newer, in a [development build](https://docs.expo.dev/develop/development-builds/introduction/). Not in Expo Go.
 
+## Browsers
+
+| Browser | Speech recognition |
+| --- | --- |
+| Chrome, Edge | Works right away. Chrome sends the audio to Google |
+| Firefox | Asks to download a language pack first, then works |
+| Others | `getCapabilities().recognition` tells. Without it, `start()` and `listen()` reject with `service-unavailable` |
+
+The page needs HTTPS or localhost.
+
 ## Use
 
 ```tsx
@@ -67,7 +77,7 @@ function Dictation() {
 | A waveform | [`useSpeechVolume()`](https://anhtuank7c.github.io/expo-stt/reference/api/#usespeechvolume) |
 | Full control outside of React | [`start()`, `stop()`, `abort()`, `addListener()`](https://anhtuank7c.github.io/expo-stt/reference/api/#start) |
 
-[API](https://anhtuank7c.github.io/expo-stt/reference/api/) · [Platforms](https://anhtuank7c.github.io/expo-stt/reference/platforms/) · [Migrating from 0.x](https://anhtuank7c.github.io/expo-stt/reference/migration/) · [Contributing](CONTRIBUTING.md)
+[API](https://anhtuank7c.github.io/expo-stt/reference/api/) · [Platforms](https://anhtuank7c.github.io/expo-stt/reference/platforms/) · [Migrating from 0.x](https://anhtuank7c.github.io/expo-stt/reference/migration/) · [Architecture](docs/en/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 
