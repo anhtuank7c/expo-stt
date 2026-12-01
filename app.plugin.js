@@ -1,1 +1,1 @@
-module.exports = require("./plugin/build/withSpeechRecognition");
+module.exports = require('./plugin/build/withSpeechRecognition');

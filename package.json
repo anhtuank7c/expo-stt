@@ -1,46 +1,77 @@
 {
   "name": "expo-stt",
-  "version": "0.0.3",
-  "description": "Unofficial Speech To Text module for Expo which supported iOS and Android",
+  "version": "1.0.0-rc.0",
+  "description": "Speech-to-text module for Expo with the same behaviour on iOS, Android and web",
   "main": "build/index.js",
   "types": "build/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "build",
+    "src",
+    "!src/**/__tests__",
+    "plugin/build",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "android/build.gradle",
+    "android/src/main",
+    "ios",
+    "!ios/Tests",
+    "CHANGELOG.md"
+  ],
   "scripts": {
-    "build": "expo-module build",
-    "clean": "expo-module clean",
-    "lint": "expo-module lint",
-    "test": "expo-module test",
-    "prepare": "expo-module prepare",
-    "prepublishOnly": "expo-module prepublishOnly",
-    "expo-module": "expo-module",
-    "open:ios": "open -a \"Xcode\" example/ios",
-    "open:android": "open -a \"Android Studio\" example/android"
+    "clean": "node -e \"for (const d of ['build','plugin/build']) require('fs').rmSync(d,{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json && tsc -p plugin/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p plugin/tsconfig.json",
+    "lint": "eslint .",
+    "test": "jest",
+    "prepare": "npm run build"
   },
   "keywords": [
     "react-native",
     "expo",
     "expo-stt",
-    "ExpoStt"
+    "speech-to-text",
+    "speech-recognition"
   ],
-  "repository": "https://github.com/anhtuank7c/expo-stt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anhtuank7c/expo-stt.git"
+  },
   "bugs": {
     "url": "https://github.com/anhtuank7c/expo-stt/issues"
   },
   "author": "Tuan Nguyen Anh <anhtuank7c@hotmail.com> (https://github.com/anhtuank7c)",
   "license": "MIT",
   "homepage": "https://github.com/anhtuank7c/expo-stt#readme",
-  "jest": {
-    "preset": "expo-module-scripts"
-  },
-  "dependencies": {},
   "devDependencies": {
-    "@types/react": "^18.0.25",
-    "@types/react-native": "^0.70.6",
-    "expo-module-scripts": "^3.0.4",
-    "expo-modules-core": "^1.1.0"
+    "@babel/core": "^7.26.0",
+    "@react-native/jest-preset": "0.88.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "~19.3.0",
+    "@types/react-test-renderer": "^19.0.0",
+    "babel-preset-expo": "~58.0.22",
+    "eslint": "~9.39.4",
+    "eslint-config-universe": "^16.1.2",
+    "expo": "~58.1.0",
+    "jest": "^30.0.0",
+    "jest-expo": "~58.0.13",
+    "prettier": "^3.0.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-test-renderer": "19.3.0",
+    "typescript": "~6.0.3"
   },
   "peerDependencies": {
-    "expo": "*",
+    "expo": ">=58.0.0",
     "react": "*",
     "react-native": "*"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/plugin/src"
+    ]
   }
 }
