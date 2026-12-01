@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
 import { useSpeechVolume, type SpeechError, type SpeechErrorCode } from 'expo-stt';
 import { createContext, use, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Animated, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { useInsets } from './safeArea';
 
 /** Parts the demo apps share. Each app brings its own layout, colors and logic. */
 
@@ -13,26 +14,16 @@ type Demo = { locale: Locale; setLocale: (locale: Locale) => void; close: () => 
 
 export const DemoContext = createContext<Demo>({ locale: 'en-US', setLocale() {}, close() {} });
 
-// Good enough for a demo, and no native dependency: react-native-safe-area-context generates C++
-// files whose paths are too long to build this example on Windows.
-export const INSETS = {
-  top: Platform.OS === 'web' ? 0 : Constants.statusBarHeight,
-  bottom: Platform.select({ android: 48, ios: 34, default: 0 }),
-};
-
 export const useDemo = () => use(DemoContext);
 
 /** Safe areas, a back button and the language switch. */
 export function Screen(props: { title: string; color: string; background: string; children: ReactNode }) {
   const { title, color, background, children } = props;
   const { locale, setLocale, close } = useDemo();
+  const { top, bottom, left, right } = useInsets();
+  const padding = { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right };
   return (
-    <View
-      style={[
-        styles.screen,
-        { backgroundColor: background, paddingTop: INSETS.top, paddingBottom: INSETS.bottom },
-      ]}
-    >
+    <View style={[styles.screen, { backgroundColor: background }, padding]}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="All demos" hitSlop={10} onPress={close}>
           <Ionicons name="chevron-back" size={24} color={color} />
