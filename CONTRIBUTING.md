@@ -46,3 +46,10 @@ After changing how a demo looks, take new screenshots (needs Chrome):
 (cd example && npx expo export -p web)
 node website/scripts/screenshots.mjs
 ```
+
+## Releasing (maintainers)
+
+1. Add a `## X.Y.Z` section to `CHANGELOG.md` and merge it.
+2. On `main`, `npm version <patch|minor|major>`: updates `package.json` and creates the `X.Y.Z` tag.
+3. `git push --follow-tags`. The `Release` workflow checks, builds and publishes to npm with provenance,
+   then creates the GitHub release. A version with a suffix, like `1.1.0-rc.0`, goes to the `next` tag.
