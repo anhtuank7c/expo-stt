@@ -32,10 +32,10 @@ Mỗi demo là một file trong [`example/scenes/`](example/scenes). Trang tài 
 ## Cài đặt
 
 ```sh
-npx expo install expo-stt@next
+npx expo install expo-stt
 ```
 
-`1.0.0-rc.0` là bản thử nghiệm: thiếu `@next` sẽ cài 0.0.3, có API khác. Trên iOS code đã biên dịch được, nhưng phần nhận dạng giọng nói chưa được thử trên máy thật.
+Trên iOS code đã biên dịch được, nhưng phần nhận dạng giọng nói chưa được thử trên máy thật.
 
 ```json
 { "expo": { "plugins": ["expo-stt"] } }
