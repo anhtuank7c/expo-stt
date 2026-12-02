@@ -1,6 +1,6 @@
 {
   "name": "expo-stt",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0",
   "description": "Speech-to-text module for Expo with the same behaviour on iOS, Android and web",
   "main": "build/index.js",
   "types": "build/index.d.ts",

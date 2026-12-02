@@ -32,10 +32,10 @@ Each demo is one file in [`example/scenes/`](example/scenes). The documentation 
 ## Install
 
 ```sh
-npx expo install expo-stt@next
+npx expo install expo-stt
 ```
 
-`1.0.0-rc.0` is a release candidate: without `@next` you get 0.0.3, which has a different API. On iOS it compiles, but speech recognition has not been tested on a device yet.
+On iOS it compiles, but speech recognition has not been tested on a device yet.
 
 ```json
 { "expo": { "plugins": ["expo-stt"] } }
